@@ -8,10 +8,17 @@
       "Bash(python3 scripts/command_center.py:*)",
       "Bash(python3 scripts/validate_campaign_spec.py:*)",
       "Bash(python3 scripts/fetch_insights.py:*)",
-      "Bash(python3 -m unittest:*)"
+      "Bash(python3 -m unittest:*)",
+      "Bash(python3 scripts/metaads.py doctor:*)",
+      "Bash(python3 scripts/metaads.py demo:*)",
+      "Bash(python3 scripts/metaads.py report:*)",
+      "Bash(python3 scripts/metaads.py fetch:*)",
+      "Bash(python3 scripts/metaads.py validate:*)",
+      "Bash(python3 scripts/metaads.py plan:*)"
     ],
     "ask": [
-      "Bash(python3 scripts/create_from_spec.py:*)"
+      "Bash(python3 scripts/create_from_spec.py:*)",
+      "Bash(python3 scripts/metaads.py create:*)"
     ],
     "deny": [
       "Read(./.env)",

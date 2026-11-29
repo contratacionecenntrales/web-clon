@@ -1,74 +1,59 @@
 #!/usr/bin/env python3
-"""Meta Ads Command Center: convierte insights reales (MCP o Marketing API) en dashboard + decisiones.
+"""Meta Ads Command Center: convierte insights reales (MCP, Marketing API o export CSV de Ads Manager)
+en dashboard + decisiones.
 
-Entrada: JSON con lista de filas de insights tal como las devuelve Meta (o {"data": [...]}).
+Entrada: JSON (lista de filas de insights tal como las devuelve Meta, o {"data": [...]}) o CSV/TSV de Ads Manager.
 Salida en --out: command-center_<fecha>.html, resumen_<fecha>.md y analysis_<fecha>.json
 
 Uso:
   python3 scripts/command_center.py --input data/raw/actual.json --compare data/raw/anterior.json \
       --account config/account.json --out reports/
-  python3 scripts/command_center.py --demo     # con datos de ejemplo de data/sample/
+  python3 scripts/command_center.py --input export_ads_manager.csv --account config/account.json
+  python3 scripts/command_center.py --demo     # con datos de ejemplo ficticios de data/sample/
 """
 from __future__ import annotations
 
 import argparse
-import datetime as dt
-import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from meta_ads.analysis import analyze  # noqa: E402
-from meta_ads.report_html import render_html, render_markdown  # noqa: E402
-from meta_ads.rules import load_rules  # noqa: E402
-
-ROOT = Path(__file__).resolve().parents[1]
+from meta_ads.config import ACCOUNT_PATH, REPORTS_DIR, SAMPLE_DIR, load_account  # noqa: E402
+from meta_ads.reporting import build_report, console_summary, read_rows  # noqa: E402
+from meta_ads.rules import RulesError  # noqa: E402
 
 
-def load_rows(path: str | None) -> list[dict] | None:
-    if not path:
-        return None
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    return data.get("data", data) if isinstance(data, dict) else data
-
-
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--input")
+    ap.add_argument("--input", help="Insights del periodo actual (JSON o CSV)")
     ap.add_argument("--compare", help="Insights del periodo anterior (mismo nivel)")
     ap.add_argument("--daily", help="Insights diarios de cuenta (time_increment=1), opcional")
-    ap.add_argument("--account", help="config/account.json (KPI objetivo, moneda, evento)")
+    ap.add_argument("--account", help=f"Config de cuenta (por defecto {ACCOUNT_PATH.relative_to(ACCOUNT_PATH.parents[1])} si existe)")
     ap.add_argument("--rules", help="Ruta alternativa a decision_rules.json")
-    ap.add_argument("--out", default="reports")
-    ap.add_argument("--demo", action="store_true")
-    args = ap.parse_args()
+    ap.add_argument("--out", default=str(REPORTS_DIR))
+    ap.add_argument("--demo", action="store_true", help="Usa los datos ficticios de data/sample/")
+    args = ap.parse_args(argv)
 
     if args.demo:
-        s = ROOT / "data" / "sample"
-        args.input, args.compare = str(s / "insights_current.json"), str(s / "insights_previous.json")
-        args.account = args.account or str(s / "account_sample.json")
+        args.input = str(SAMPLE_DIR / "insights_current.json")
+        args.compare = str(SAMPLE_DIR / "insights_previous.json")
+        args.daily = str(SAMPLE_DIR / "insights_daily.json")
+        args.account = args.account or str(SAMPLE_DIR / "account_sample.json")
     if not args.input:
         ap.error("--input es obligatorio (o usa --demo)")
 
-    account = json.loads(Path(args.account).read_text(encoding="utf-8")) if args.account else {}
-    rules = load_rules(args.rules, account.get("decision_rules_overrides"))
-    a = analyze(load_rows(args.input) or [], load_rows(args.compare), account, rules, load_rows(args.daily))
-
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    stamp = dt.datetime.now().strftime("%Y-%m-%d_%H%M")
-    (out / f"command-center_{stamp}.html").write_text(render_html(a, stamp), encoding="utf-8")
-    (out / f"resumen_{stamp}.md").write_text(render_markdown(a), encoding="utf-8")
-    (out / f"analysis_{stamp}.json").write_text(json.dumps(a, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-
-    k = a["kpis"]
-    cur = a["account"].get("currency") or ""
-    print(f"Periodo {a['period']['since']} → {a['period']['until']} · Inversión {k['spend']['value']:.2f} {cur} · "
-          f"Conv {k['conversions']['value']:.0f} · CPA {k['cpa']['value'] or 0:.2f} · ROAS {k['roas']['value'] or 0:.2f}")
-    print("Decisiones:", ", ".join(f"{d}={n}" for d, n in a["decision_counts"].items()))
-    for al in a["alerts"][:10]:
-        print(f"  [{al['level']}] {al['text']}")
-    print(f"Dashboard: {out / f'command-center_{stamp}.html'}")
+    try:
+        account = load_account(args.account)
+        event = account.get("conversion_event") or "purchase"
+        current = read_rows(args.input, event) or []
+        previous = read_rows(args.compare, event)
+        daily = read_rows(args.daily, event)
+        res = build_report(current, previous, account, args.out, daily, args.rules)
+    except (ValueError, RulesError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    print(console_summary(res["analysis"]))
+    print(f"Dashboard: {res['paths']['html']}")
     return 0
 
 

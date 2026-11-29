@@ -1,18 +1,22 @@
 """Normalización de filas de insights de Meta y cálculo de métricas.
 
-Acepta filas tal como las devuelve la Marketing API / MCP (`actions` como lista de
-{action_type, value}) o filas ya planas (export CSV con columnas numéricas).
+Acepta tres formas de entrada:
+  * Filas de la Marketing API / MCP (`actions` como lista de {action_type, value}).
+  * Filas planas (export CSV ya mapeado por csv_import.py: conversions, conversion_value, link_clicks…).
+  * Filas mixtas (campos planos de respaldo si no hay `actions`).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from typing import Any, Iterable
 
-# Alias de action_type por evento de conversión. El primero que aparezca gana (sin sumar duplicados).
+# Alias de action_type por evento de conversión. Se toma el PRIMERO presente (no se suman: Meta
+# devuelve el mismo evento bajo varios alias y sumarlos duplicaría conversiones).
 CONVERSION_ALIASES: dict[str, list[str]] = {
     "purchase": ["omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase", "onsite_web_purchase"],
     "lead": ["lead", "onsite_conversion.lead_grouped", "offsite_conversion.fb_pixel_lead", "leadgen_grouped"],
-    "complete_registration": ["complete_registration", "offsite_conversion.fb_pixel_complete_registration"],
+    "complete_registration": ["omni_complete_registration", "complete_registration",
+                              "offsite_conversion.fb_pixel_complete_registration"],
     "add_to_cart": ["omni_add_to_cart", "add_to_cart", "offsite_conversion.fb_pixel_add_to_cart"],
     "initiate_checkout": ["omni_initiated_checkout", "initiate_checkout",
                           "offsite_conversion.fb_pixel_initiate_checkout"],
@@ -20,15 +24,18 @@ CONVERSION_ALIASES: dict[str, list[str]] = {
     "schedule": ["schedule", "offsite_conversion.fb_pixel_custom.schedule"],
 }
 VIDEO_3S_TYPES = ["video_view"]
+ADDITIVE = ("spend", "impressions", "reach", "link_clicks", "conversions", "conversion_value",
+            "video_3s", "thruplays")
 
 
-def _num(v: Any) -> float:
-    if v is None or v == "":
+def num(v: Any) -> float:
+    """Convierte a float de forma tolerante ('1234.5', 1234, None, '')."""
+    if v is None or v == "" or isinstance(v, bool):
         return 0.0
     if isinstance(v, (int, float)):
         return float(v)
     try:
-        return float(str(v).replace(",", "."))
+        return float(str(v).strip().replace(",", "."))
     except ValueError:
         return 0.0
 
@@ -38,19 +45,19 @@ def _action_map(items: Any) -> dict[str, float]:
     if isinstance(items, list):
         for it in items:
             if isinstance(it, dict) and "action_type" in it:
-                out[it["action_type"]] = out.get(it["action_type"], 0.0) + _num(it.get("value"))
+                out[it["action_type"]] = out.get(it["action_type"], 0.0) + num(it.get("value"))
     return out
 
 
-def _pick(amap: dict[str, float], aliases: Iterable[str]) -> float:
+def _pick(amap: dict[str, float], aliases: Iterable[str]) -> float | None:
     for a in aliases:
         if a in amap:
             return amap[a]
-    return 0.0
+    return None
 
 
-def _sum_video(items: Any) -> float:
-    return sum(_num(it.get("value")) for it in items or [] if isinstance(it, dict))
+def _sum_list(items: Any) -> float:
+    return sum(num(it.get("value")) for it in items or [] if isinstance(it, dict))
 
 
 @dataclass
@@ -64,6 +71,7 @@ class Row:
     adset_name: str = ""
     status: str = ""
     date: str = ""
+    date_stop: str = ""
     spend: float = 0.0
     impressions: float = 0.0
     reach: float = 0.0
@@ -72,6 +80,8 @@ class Row:
     conversion_value: float = 0.0
     video_3s: float = 0.0
     thruplays: float = 0.0
+    reach_approx: bool = False   # True si el alcance se obtuvo sumando filas (Meta deduplica: se sobreestima)
+    days: int = 1
     extra: dict = field(default_factory=dict)
 
     # ---- métricas derivadas -------------------------------------------------
@@ -88,8 +98,8 @@ class Row:
         return self.link_clicks / self.impressions * 100 if self.impressions else 0.0
 
     @property
-    def cpc_link(self) -> float:
-        return self.spend / self.link_clicks if self.link_clicks else 0.0
+    def cpc_link(self) -> float | None:
+        return self.spend / self.link_clicks if self.link_clicks else None
 
     @property
     def cpa(self) -> float | None:
@@ -98,6 +108,10 @@ class Row:
     @property
     def roas(self) -> float | None:
         return self.conversion_value / self.spend if self.spend and self.conversion_value else None
+
+    @property
+    def aov(self) -> float | None:
+        return self.conversion_value / self.conversions if self.conversions and self.conversion_value else None
 
     @property
     def cvr(self) -> float:  # % conversiones / link clicks
@@ -111,77 +125,116 @@ class Row:
     def hold_rate(self) -> float | None:  # %
         return self.thruplays / self.video_3s * 100 if self.video_3s and self.thruplays else None
 
+    DERIVED = ("frequency", "cpm", "ctr_link", "cpc_link", "cpa", "roas", "aov", "cvr", "hook_rate", "hold_rate")
+
     def metrics(self) -> dict[str, Any]:
         d = asdict(self)
         d.pop("extra")
-        for k in ("frequency", "cpm", "ctr_link", "cpc_link", "cpa", "roas", "cvr", "hook_rate", "hold_rate"):
+        for k in self.DERIVED:
             v = getattr(self, k)
             d[k] = round(v, 4) if isinstance(v, float) else v
         return d
 
 
+def detect_level(raw: dict[str, Any]) -> str:
+    if raw.get("level"):
+        return str(raw["level"])
+    if raw.get("ad_id") or raw.get("ad_name"):
+        return "ad"
+    if raw.get("adset_id") or raw.get("adset_name"):
+        return "adset"
+    if raw.get("campaign_id") or raw.get("campaign_name"):
+        return "campaign"
+    return "account"
+
+
 def normalize(raw: dict[str, Any], conversion_event: str = "purchase", level: str | None = None) -> Row:
     """Convierte una fila cruda de insights (API/MCP/CSV) en Row."""
+    if not isinstance(raw, dict):
+        raise ValueError(f"Fila de insights no válida (se esperaba objeto): {str(raw)[:80]}")
     aliases = CONVERSION_ALIASES.get(conversion_event, [conversion_event])
     actions = _action_map(raw.get("actions"))
     values = _action_map(raw.get("action_values"))
 
-    lvl = level or raw.get("level") or (
-        "ad" if raw.get("ad_id") else "adset" if raw.get("adset_id") else "campaign"
-    )
-    oid = raw.get(f"{lvl}_id") or raw.get("id") or ""
-    oname = raw.get(f"{lvl}_name") or raw.get("name") or ""
+    lvl = level or detect_level(raw)
+    oid = raw.get(f"{lvl}_id") or raw.get("id") or raw.get(f"{lvl}_name") or raw.get("name") or ""
+    oname = raw.get(f"{lvl}_name") or raw.get("name") or str(oid)
 
-    conversions = _pick(actions, aliases) if actions else _num(raw.get("conversions"))
-    conv_value = _pick(values, aliases) if values else _num(raw.get("conversion_value"))
+    conv = _pick(actions, aliases)
+    conversions = conv if conv is not None else num(raw.get("conversions"))
+    val = _pick(values, aliases)
+    conv_value = val if val is not None else num(raw.get("conversion_value"))
     if not conv_value and isinstance(raw.get("purchase_roas"), list) and conversion_event == "purchase":
-        roas = _pick(_action_map(raw["purchase_roas"]), aliases)
-        conv_value = roas * _num(raw.get("spend"))
+        roas = _pick(_action_map(raw["purchase_roas"]), aliases) or 0.0
+        conv_value = roas * num(raw.get("spend"))
 
-    # action_type "video_view" = reproducciones de 3 s. (video_play_actions son arranques, no se usan para hook rate.)
-    video_3s = (_pick(actions, VIDEO_3S_TYPES) if actions else 0.0) or _num(raw.get("video_3s"))
-    thru = _sum_video(raw.get("video_thruplay_watched_actions")) if isinstance(
-        raw.get("video_thruplay_watched_actions"), list) else _num(raw.get("thruplays"))
+    # action_type "video_view" = reproducciones de 3 s (video_play_actions son arranques: no valen para hook rate).
+    v3 = _pick(actions, VIDEO_3S_TYPES)
+    video_3s = v3 if v3 is not None else num(raw.get("video_3s"))
+    thru_raw = raw.get("video_thruplay_watched_actions")
+    thru = _sum_list(thru_raw) if isinstance(thru_raw, list) else num(raw.get("thruplays"))
+
+    reach = num(raw.get("reach"))
+    impressions = num(raw.get("impressions"))
+    if not reach and impressions and num(raw.get("frequency")):
+        reach = impressions / num(raw.get("frequency"))
 
     return Row(
         level=lvl, id=str(oid), name=str(oname),
-        campaign_id=str(raw.get("campaign_id", "")), campaign_name=str(raw.get("campaign_name", "")),
-        adset_id=str(raw.get("adset_id", "")), adset_name=str(raw.get("adset_name", "")),
+        campaign_id=str(raw.get("campaign_id") or raw.get("campaign_name") or ""),
+        campaign_name=str(raw.get("campaign_name") or ""),
+        adset_id=str(raw.get("adset_id") or raw.get("adset_name") or ""),
+        adset_name=str(raw.get("adset_name") or ""),
         status=str(raw.get("effective_status") or raw.get("status") or ""),
-        date=str(raw.get("date_start", "")),
-        spend=_num(raw.get("spend")), impressions=_num(raw.get("impressions")), reach=_num(raw.get("reach")),
-        link_clicks=_num(raw.get("inline_link_clicks", raw.get("link_clicks"))),
+        date=str(raw.get("date_start") or ""), date_stop=str(raw.get("date_stop") or raw.get("date_start") or ""),
+        spend=num(raw.get("spend")), impressions=impressions, reach=reach,
+        link_clicks=num(raw.get("inline_link_clicks", raw.get("link_clicks"))),
         conversions=conversions, conversion_value=conv_value,
         video_3s=video_3s, thruplays=thru,
     )
 
 
 def aggregate(rows: Iterable[Row], key: str = "id") -> list[Row]:
-    """Agrega filas (p. ej. diarias) por objeto. Reach se suma (aprox.: Meta deduplica, la suma lo sobreestima)."""
+    """Agrega filas (p. ej. diarias) por objeto.
+
+    Si un objeto aparece en varias fechas, su alcance se suma y queda marcado `reach_approx=True`:
+    Meta deduplica usuarios entre días, así que la suma SOBREESTIMA el alcance e INFRAVALORA la frecuencia.
+    Para decisiones de fatiga pide insights del periodo agregado (sin time_increment).
+    """
     acc: dict[str, Row] = {}
+    dates: dict[str, set[str]] = {}
     for r in rows:
         k = getattr(r, key)
         if k not in acc:
             acc[k] = Row(level=r.level, id=r.id, name=r.name, campaign_id=r.campaign_id,
                          campaign_name=r.campaign_name, adset_id=r.adset_id, adset_name=r.adset_name,
-                         status=r.status)
+                         status=r.status, date=r.date)
+            dates[k] = set()
         a = acc[k]
-        for f in ("spend", "impressions", "reach", "link_clicks", "conversions", "conversion_value",
-                  "video_3s", "thruplays"):
+        for f in ADDITIVE:
             setattr(a, f, getattr(a, f) + getattr(r, f))
+        if r.status:
+            a.status = r.status
+        dates[k].add(r.date)
+        a.reach_approx = a.reach_approx or r.reach_approx
+    for k, a in acc.items():
+        a.days = max(1, len(dates[k] - {""}))
+        if a.days > 1:
+            a.reach_approx = True
     return list(acc.values())
 
 
 def totals(rows: Iterable[Row]) -> Row:
     t = Row(level="account", id="total", name="Total cuenta")
+    rows = list(rows)
     for r in rows:
-        for f in ("spend", "impressions", "reach", "link_clicks", "conversions", "conversion_value",
-                  "video_3s", "thruplays"):
+        for f in ADDITIVE:
             setattr(t, f, getattr(t, f) + getattr(r, f))
+    t.reach_approx = len(rows) > 1 or any(r.reach_approx for r in rows)
     return t
 
 
 def pct_change(new: float | None, old: float | None) -> float | None:
-    if new is None or old in (None, 0):
+    if new is None or old is None or old == 0:
         return None
-    return (new - old) / old * 100
+    return (new - old) / abs(old) * 100

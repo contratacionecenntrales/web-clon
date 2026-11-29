@@ -25,7 +25,9 @@ Lee `config/account.json` si existe y el brief (`templates/brief-campana.md`). S
 11. Assets disponibles (videos/imágenes, UGC, reseñas, prueba social verificable)
 
 ## Paso 1 — Estrategia (`meta-strategist`)
-Invoca al subagente con el brief completo. Debe devolver: unidad económica, arquitectura, presupuesto por nivel,
+Primero el cálculo determinista: guarda el brief como JSON y ejecuta
+`python3 scripts/metaads.py plan specs/brief_<marca>.json --out specs/` (unidad económica, evento según volumen,
+arquitectura y spec esqueleto en PAUSED con copies PENDIENTE). Después invoca al subagente con el brief y ese plan. Debe devolver: unidad económica, arquitectura, presupuesto por nivel,
 plan de testing y reglas de escalado. Verifica que el presupuesto total ≤ aprobado.
 
 ## Paso 2 — Creatividades (`meta-creative`)
@@ -42,8 +44,9 @@ Ensambla `specs/<CAMPAÑA>.json` siguiendo `templates/campaign-spec.schema.json`
 
 ## Paso 4 — Auditoría (`meta-auditor`)
 ```bash
-python3 scripts/validate_campaign_spec.py specs/<CAMPAÑA>.json --account config/account.json
+python3 scripts/metaads.py validate specs/<CAMPAÑA>.json --account config/account.json
 ```
+- Los copies `PENDIENTE` del planificador bloquean: deben sustituirse por los del agente creativo.
 - `BLOQUEADO` → corrige y repite. Nunca continúes con errores.
 - Riesgos de política → reescribe el copy con el agente creativo y vuelve a validar.
 
@@ -65,9 +68,11 @@ creatividades → anuncios, **pasando siempre `status: "PAUSED"`** y usando los 
 estado o falla, detente e informa; no improvises.
 **Vía fallback:**
 ```bash
-python3 scripts/create_from_spec.py specs/<CAMPAÑA>.json --account config/account.json            # dry-run
-python3 scripts/create_from_spec.py specs/<CAMPAÑA>.json --account config/account.json --execute  # crea PAUSED
+python3 scripts/metaads.py create specs/<CAMPAÑA>.json --account config/account.json            # dry-run
+python3 scripts/metaads.py create specs/<CAMPAÑA>.json --account config/account.json --execute  # crea PAUSED
 ```
+El script verifica leyendo de vuelta que cada objeto quedó en PAUSED (código de salida 3 si no) y, si Meta falla a
+mitad, informa de lo ya creado (código 4). **Vía app:** el humano pega el spec en *Validar y crear* y confirma.
 Anuncios cuyo asset no existe aún: no se crean; quedan listados como pendientes.
 
 ## Paso 7 — Verificación

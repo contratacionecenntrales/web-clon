@@ -20,6 +20,11 @@ KPI_TILES = [
 ]
 
 
+def safe_json(obj: Any) -> str:
+    """JSON seguro para incrustar en <script>: no se HTML-escapa (rompería el JSON) pero se neutraliza '</'."""
+    return json.dumps(obj, default=str, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
 def fmt(v: Any, kind: str, cur: str = "") -> str:
     if v is None:
         return "—"
@@ -175,6 +180,8 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
             target_txt = f'<div class="t">Objetivo {fmt(tgt["target_cpa"], "money", cur)}</div>'
         if key == "roas" and tgt.get("target_roas"):
             target_txt = f'<div class="t">Objetivo {fmt(tgt["target_roas"], "x")}</div>'
+        if key == "frequency" and a.get("reach_approx"):
+            target_txt = '<div class="t">Aproximada (alcance sumado)</div>'
         tiles.append(f'<div class="tile"><div class="k">{label}</div><div class="v">{fmt(v, kind, cur)}</div>'
                      f'{_delta_html(key, k[key]["delta"])}{target_txt}</div>')
 
@@ -209,6 +216,10 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
             f'<td>{fmt(it["frequency"], "dec")}</td><td>{fmt(it["hook_rate"], "pct")}</td><td>{fmt(it["hold_rate"], "pct")}</td>'
             f'<td class="reasons">{reasons}<br><strong>→</strong> {sugg}</td></tr>')
 
+    ref = a.get("reference_cpa")
+    ref_note = (f" · CPA de referencia {fmt(ref, 'money', cur)}" + (" (implícito: AOV / ROAS objetivo)"
+                if a.get("reference_cpa_is_implied") else "")) if ref else ""
+    reach_note = " · Alcance/frecuencia aproximados (suma de filas)" if a.get("reach_approx") else ""
     acc = a["account"]
     title = f'Meta Ads Command Center · {html.escape(acc.get("account_name") or acc.get("ad_account_id") or "Cuenta")}'
     period = f'{a["period"]["since"]} → {a["period"]["until"]}' if a["period"]["since"] else "Periodo del export"
@@ -224,9 +235,9 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
 <div class="tablewrap"><table><thead><tr><th class="l">Decisión</th><th class="l">Nombre</th><th>Inversión</th><th>Conv.</th><th>CPA</th><th>ROAS</th>
 <th>CTR link</th><th>CPM</th><th>Frec.</th><th>Hook</th><th>Hold</th><th class="l">Motivo → acción propuesta</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></section>
-<footer>Generado {generated_at} por scripts/command_center.py · Umbrales: config/decision_rules.json · Reach agregado es aproximado (Meta deduplica).</footer>
+<footer>Generado {generated_at} · Umbrales: config/decision_rules.json{ref_note}{reach_note}</footer>
 </main><div id="tip" role="tooltip"></div><script>{JS}</script>
-<script type="application/json" id="data">{html.escape(json.dumps({"kpis": a["kpis"], "decision_counts": counts}, default=str))}</script>
+<script type="application/json" id="data">{safe_json({"kpis": a["kpis"], "decision_counts": counts})}</script>
 </body></html>"""
 
 
@@ -238,7 +249,8 @@ def render_markdown(a: dict[str, Any]) -> str:
     for key, label, kind in KPI_TILES:
         d = k[key]["delta"]
         lines.append(f"| {label} | {fmt(k[key]['value'], kind, cur)} | {'—' if d is None else f'{d:+.1f} %'} |")
-    lines += ["", "## Alertas"] + [f"- [{x['level']}] {x['text']}" for x in a["alerts"]] or ["- Sin alertas"]
+    lines += ["", "## Alertas"]
+    lines += [f"- [{x['level']}] {x['text']}" for x in a["alerts"]] or ["- Sin alertas"]
     lines += ["", "## Acciones propuestas (requieren aprobación humana)", "",
               "| Decisión | Objeto | Inversión | CPA | ROAS | Motivo | Acción |", "|---|---|---:|---:|---:|---|---|"]
     for it in a["items"]:

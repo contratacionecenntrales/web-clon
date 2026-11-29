@@ -30,9 +30,13 @@
    Dashboard: reports/command-center_<fecha>.html
    ```
 
+## App web
+`python3 scripts/metaads.py serve --open` → pestaña **Panel**: subir los JSON de `data/raw/` o un CSV de Ads Manager,
+o "Descargar y analizar" si hay token. Historial de informes incluido. Ver `docs/app-web.md`.
+
 ## Demo sin cuenta conectada
 ```bash
-python3 scripts/command_center.py --demo --out reports/
+python3 scripts/metaads.py demo
 ```
 Usa datos **ficticios** de `data/sample/` (regenerables con `python3 scripts/make_sample_data.py`).
 

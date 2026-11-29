@@ -1,55 +1,57 @@
 # Sistema Experto Agéntico de Meta Ads
 
 Agencia de performance de Meta Ads (Facebook + Instagram) operada por Claude Code, conectada al
-**MCP oficial de Meta** (`https://mcp.facebook.com/ads`) con fallback a la **Marketing API**.
-Analítica, disciplinada con el presupuesto y con **Human-in-the-Loop**: todo nace en `PAUSED`, nada se activa solo.
+**MCP oficial de Meta** (`https://mcp.facebook.com/ads`) con fallback a la **Marketing API**, más una
+**app web local** (Command Center) y una **CLI**. Analítica, disciplinada con el presupuesto y con
+**Human-in-the-Loop**: todo nace en `PAUSED`, nada se activa solo.
 
 ## Inicio rápido
 ```bash
-# 1. Conecta el MCP (ver docs/setup-meta-mcp.md) — en Claude Code: /mcp → meta-ads → Authenticate
-# 2. Configura la cuenta
+python3 scripts/metaads.py doctor                 # diagnóstico de instalación
 cp config/account.example.json config/account.json   # act_ID, píxel, evento, KPI, topes de presupuesto
-# 3. Prueba el dashboard con datos ficticios
-python3 scripts/command_center.py --demo --out reports/
-# 4. Tests
-python3 -m unittest discover -s tests
+python3 scripts/metaads.py serve --open           # app web en http://127.0.0.1:8765
+python3 scripts/metaads.py demo                   # dashboard con datos ficticios
+python3 -m unittest discover -s tests             # 95+ tests
 ```
-En Claude Code: `/crear-campana`, `/auditoria`, `/command-center`.
+En Claude Code (con el MCP conectado, ver `docs/setup-meta-mcp.md`): `/crear-campana`, `/auditoria`, `/command-center`.
 
-## Arquitectura
-```
-                        ┌──────────────────────────── CLAUDE.md (orquestador + reglas de oro) ───────────────────────────┐
- Usuario ──/comando──►  │  workflows/A  crear campaña   workflows/B  auditoría   workflows/C  command center              │
-                        │      │                              │                         │                                │
-                        │  Agente 1 Estratega ─► Agente 2 Creativo ─► Agente 4 Auditor ─► RESUMEN ─► aprobación humana  │
-                        │                         Agente 3 Analista (solo lectura) ─► scripts/command_center.py         │
-                        └──────────────┬───────────────────────────────────────────────────────────────┬───────────────┘
-                                       │ mcp__meta-ads__*                                               │ fallback
-                     .claude/hooks/guard_meta_spend.py  (deniega ACTIVE · pide confirmación en budget)   │
-                                       ▼                                                               ▼
-                           https://mcp.facebook.com/ads                                 graph.facebook.com (scripts/)
-```
-
-## Estructura
-| Ruta | Qué es |
+## Qué incluye
+| Capa | Componentes |
 |---|---|
-| `CLAUDE.md` | Cerebro del sistema: rol, reglas de oro, orquestación, uso del MCP |
-| `.mcp.json` | Declaración del servidor MCP `meta-ads` |
-| `.claude/settings.json` | Habilita el MCP, permisos y registra el hook de seguridad |
-| `.claude/hooks/guard_meta_spend.py` | Guardarraíl: bloquea activaciones, pide confirmación en cambios de gasto |
-| `.claude/agents/` | 4 subagentes: `meta-strategist`, `meta-creative`, `meta-analyst`, `meta-auditor` |
-| `.claude/commands/` | Slash commands `/crear-campana`, `/auditoria`, `/command-center` |
-| `workflows/` | Procedimientos paso a paso A, B y C |
-| `templates/` | Brief, matriz de testing creativo, criterios de decisión, checklist, schema + ejemplo de spec |
-| `config/` | Umbrales de decisión, plantilla de cuenta y de variables de entorno |
-| `scripts/meta_ads/` | Núcleo Python (stdlib): métricas, reglas, validación, cliente API, análisis, HTML |
-| `scripts/*.py` | CLIs: `command_center`, `validate_campaign_spec`, `create_from_spec`, `fetch_insights`, `make_sample_data` |
-| `docs/` | Setup del MCP, fallback Marketing API, diccionario de métricas |
-| `data/sample/` | Datos **ficticios** para demo y tests · `data/raw/` (ignorado) para datos reales |
-| `specs/` | Specs de campañas generados · `reports/` dashboards generados (ignorados) |
+| **Agentes** (`.claude/agents/`) | Estratega · Creativo/Copywriter · Analista · Auditor |
+| **Workflows** (`workflows/`, `.claude/commands/`) | A crear campaña en PAUSA · B auditoría · C command center |
+| **App web** (`metaads serve`) | Panel con dashboard, planificador, validar y crear con confirmación, configuración |
+| **CLI** (`scripts/metaads.py`) | `doctor` `serve` `demo` `report` `fetch` `plan` `validate` `create` `sample` |
+| **Motor** (`scripts/meta_ads/`) | métricas, importación CSV, reglas de decisión, planificador, auditor, cliente API, reporting |
+| **Plantillas** (`templates/`) | brief, matriz de testing creativo, criterios de decisión, checklist, schema + ejemplo de spec |
+| **Seguridad** | hook PreToolUse, validador, cliente que fuerza PAUSED, frase de confirmación en la app |
 
-## Seguridad (tres capas)
+## CLI
+```bash
+python3 scripts/metaads.py fetch --list-accounts
+python3 scripts/metaads.py fetch --account act_123 --last 7 --compare --daily --with-status
+python3 scripts/metaads.py report --input data/raw/<actual>.json --compare data/raw/<anterior>.json
+python3 scripts/metaads.py report --input export_ads_manager.csv          # CSV ES/EN de Ads Manager
+python3 scripts/metaads.py plan brief.json --out specs/                   # estrategia + specs PAUSED
+python3 scripts/metaads.py validate specs/mi_campana.json
+python3 scripts/metaads.py create specs/mi_campana.json                   # dry-run
+python3 scripts/metaads.py create specs/mi_campana.json --execute         # crea en PAUSED (pide confirmación)
+```
+Ejemplo de `brief.json` para `plan`:
+```json
+{"business_type": "sales", "product": "Soporte lumbar", "link": "https://tienda.com/p", "country": "ES",
+ "currency": "EUR", "aov": 60, "gross_margin": 0.6, "daily_budget": 120, "has_history": false,
+ "concepts": ["DOLOR", "MECANISMO", "PRUEBA_SOCIAL"]}
+```
+
+## Seguridad (defensa en profundidad)
 1. **Instrucciones** — `CLAUDE.md` y agentes: PAUSED por defecto, resumen y aprobación explícita.
-2. **Validador** — `validate_campaign_spec.py` bloquea cualquier `status ≠ PAUSED`, presupuesto > aprobado o > topes.
-3. **Hook** — Claude Code no puede ejecutar llamadas MCP con `ACTIVE`; cambios de presupuesto requieren confirmación.
-   El cliente de Marketing API no tiene método de activación y fuerza `PAUSED`.
+2. **Validador** — bloquea cualquier `status ≠ PAUSED`, presupuesto > aprobado o > topes de cuenta, copies PENDIENTE.
+3. **Cliente API** — fuerza `PAUSED`, no tiene métodos de activación ni de cambio de presupuesto, dry-run por defecto,
+   verifica el estado tras crear.
+4. **Hook** — Claude Code no puede llamar al MCP con `ACTIVE` ni publicar; cambios de presupuesto piden confirmación.
+5. **App** — creación real solo con la frase `CREAR EN PAUSA`; CSRF, solo localhost.
+
+## Documentación
+`docs/setup-meta-mcp.md` (conectar el MCP) · `docs/app-web.md` · `docs/arquitectura.md` ·
+`docs/fallback-marketing-api.md` · `docs/metricas.md`

@@ -1,0 +1,142 @@
+[
+ {
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-22",
+  "spend": "356.44",
+  "impressions": "35581",
+  "reach": "27370",
+  "inline_link_clicks": "453",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "15"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "933.91"
+   }
+  ]
+ },
+ {
+  "date_start": "2026-11-23",
+  "date_stop": "2026-11-23",
+  "spend": "336.91",
+  "impressions": "33632",
+  "reach": "25870",
+  "inline_link_clicks": "428",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "11"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "676.09"
+   }
+  ]
+ },
+ {
+  "date_start": "2026-11-24",
+  "date_stop": "2026-11-24",
+  "spend": "393.37",
+  "impressions": "39268",
+  "reach": "30206",
+  "inline_link_clicks": "500",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "16"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "992.79"
+   }
+  ]
+ },
+ {
+  "date_start": "2026-11-25",
+  "date_stop": "2026-11-25",
+  "spend": "328.06",
+  "impressions": "32748",
+  "reach": "25191",
+  "inline_link_clicks": "417",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "11"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "672.18"
+   }
+  ]
+ },
+ {
+  "date_start": "2026-11-26",
+  "date_stop": "2026-11-26",
+  "spend": "380.38",
+  "impressions": "37971",
+  "reach": "29208",
+  "inline_link_clicks": "484",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "13"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "789.75"
+   }
+  ]
+ },
+ {
+  "date_start": "2026-11-27",
+  "date_stop": "2026-11-27",
+  "spend": "361.17",
+  "impressions": "36053",
+  "reach": "27733",
+  "inline_link_clicks": "459",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "15"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "907.21"
+   }
+  ]
+ },
+ {
+  "date_start": "2026-11-28",
+  "date_stop": "2026-11-28",
+  "spend": "326.43",
+  "impressions": "32585",
+  "reach": "25066",
+  "inline_link_clicks": "415",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "16"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "991.37"
+   }
+  ]
+ }
+]

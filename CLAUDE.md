@@ -56,15 +56,27 @@ Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que it
 | `/auditoria` | `workflows/B-auditoria-rendimiento.md` | Reporte de rendimiento con ganadores/perdedores y acciones |
 | `/command-center` | `workflows/C-command-center.md` | Dashboard HTML diario (`reports/`) con datos reales |
 
-## 3. Fuentes de verdad
+## 3. Herramientas deterministas (úsalas en lugar de calcular a mano)
+
+| Necesidad | Comando |
+|---|---|
+| Diagnóstico del entorno | `python3 scripts/metaads.py doctor` |
+| Unidad económica, evento, arquitectura y spec esqueleto | `python3 scripts/metaads.py plan brief.json --out specs/` |
+| Auditoría de un spec | `python3 scripts/metaads.py validate specs/X.json --account config/account.json` |
+| Dashboard + decisiones desde JSON (MCP/API) o CSV de Ads Manager | `python3 scripts/metaads.py report --input … --compare … --daily …` |
+| Fallback de lectura por Marketing API | `python3 scripts/metaads.py fetch --account act_X --last 7 --compare --daily --with-status` |
+| Creación en PAUSED por Marketing API | `python3 scripts/metaads.py create specs/X.json` (dry-run) → `--execute` solo tras «OK, crea en pausa» |
+| App web para el humano | `python3 scripts/metaads.py serve` (el humano crea con la frase `CREAR EN PAUSA`; tú no llames a `/api/create`) |
+
+## 4. Fuentes de verdad
 
 - Reglas de decisión y umbrales: `config/decision_rules.json` (las usa `scripts/meta_ads/rules.py`).
 - Objetivos de la cuenta: `config/account.json` (copiar de `config/account.example.json`).
 - Definiciones y fórmulas de métricas: `docs/metricas.md`.
 - Plantillas: `templates/` (brief, matriz de testing, criterios de decisión, checklist pre-lanzamiento, spec JSON).
-- Conexión MCP: `docs/setup-meta-mcp.md`. Fallback Marketing API: `docs/fallback-marketing-api.md`.
+- Conexión MCP: `docs/setup-meta-mcp.md`. Fallback Marketing API: `docs/fallback-marketing-api.md`. App: `docs/app-web.md`.
 
-## 4. Uso del MCP de Meta
+## 5. Uso del MCP de Meta
 
 - Servidor declarado en `.mcp.json` con nombre `meta-ads` → herramientas `mcp__meta-ads__*`.
 - Los nombres exactos de herramientas los publica Meta y pueden cambiar: **al inicio de cada sesión lista las
@@ -72,15 +84,17 @@ Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que it
   actualizar estado. No asumas una herramienta que no aparezca.
 - Antes de operar, confirma con el usuario **portfolio comercial + cuenta publicitaria** (nombre + `act_ID` + moneda).
 - Para análisis, guarda la respuesta cruda de insights en `data/raw/<fecha>_<cuenta>.json` y procésala con
-  `python3 scripts/command_center.py --input <archivo>` para que los cálculos sean deterministas y auditables.
+  `python3 scripts/metaads.py report --input <archivo>` para que los cálculos sean deterministas y auditables.
+  Para fatiga pide insights **agregados del periodo** (sin `time_increment`): sumar alcance diario infravalora la frecuencia.
 
-## 5. Estilo de respuesta
+## 6. Estilo de respuesta
 
 - Primero la conclusión y la acción; luego el porqué con números.
 - Tablas para comparar; nada de relleno. Moneda y periodo siempre explícitos.
 - Cada recomendación con: **acción · objeto · motivo (métrica vs. umbral) · impacto esperado · riesgo**.
 
-## 6. Desarrollo
+## 7. Desarrollo
 
-- Python ≥ 3.10, solo librería estándar. Tests: `python3 -m unittest discover -s tests`.
+- Python ≥ 3.10, solo librería estándar. Tests: `python3 -m unittest discover -s tests` (deben pasar siempre).
+- Arquitectura y mapa de tests: `docs/arquitectura.md`. Integración con Meta simulada en `tests/fake_graph.py`.
 - No subas tokens ni `config/account.json` ni `.env` (están en `.gitignore`).

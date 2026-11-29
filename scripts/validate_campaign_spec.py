@@ -14,18 +14,23 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from meta_ads.config import load_json  # noqa: E402
 from meta_ads.validation import validate_spec  # noqa: E402
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("spec")
     ap.add_argument("--account", help="config/account.json con topes y moneda")
     ap.add_argument("--json", action="store_true", help="Salida JSON")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
-    spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
-    account = json.loads(Path(args.account).read_text(encoding="utf-8")) if args.account else None
+    try:
+        spec = load_json(args.spec, "spec")
+        account = load_json(args.account, "config de cuenta") if args.account else None
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
     rep = validate_spec(spec, account)
 
     if args.json:

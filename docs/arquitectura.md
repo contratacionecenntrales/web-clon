@@ -1,0 +1,57 @@
+# Arquitectura técnica
+
+```
+scripts/
+├── metaads.py                 CLI unificada (serve · doctor · demo · report · fetch · plan · validate · create · sample)
+├── command_center.py          ┐
+├── fetch_insights.py          │ scripts individuales (compatibles), delegan en meta_ads/
+├── validate_campaign_spec.py  │
+├── create_from_spec.py        │
+├── make_sample_data.py        ┘
+└── meta_ads/
+    ├── config.py        rutas, carga y validación de config/account.json
+    ├── metrics.py       normalización de filas (API/MCP/CSV) + métricas derivadas + agregación
+    ├── csv_import.py    exports de Ads Manager (ES/EN, coma o punto decimal, filas de totales)
+    ├── rules.py         motor de decisión (PAUSAR/ESCALAR/ITERAR/MANTENER/DATOS INSUFICIENTES) + fatiga
+    ├── analysis.py      análisis de periodo: comparación, alertas, serie diaria, concentración
+    ├── report_html.py   dashboard HTML autocontenido + resumen Markdown
+    ├── reporting.py     servicio: archivos → análisis → html/md/json
+    ├── planner.py       estratega determinista: unidad económica → arquitectura → specs PAUSED
+    ├── validation.py    auditor determinista del spec (seguridad de gasto, coherencia, políticas, integridad)
+    ├── api_client.py    Marketing API: reintentos, paginación segura, errores parseados, solo PAUSED
+    ├── fetcher.py       descarga de insights (actual, anterior, diario, estados)
+    ├── creator.py       creación campaña→ad sets→creatividades→anuncios + verificación + informe parcial
+    ├── webapp.py        servidor HTTP local (API JSON + SPA)
+    └── static/app.html  interfaz web
+```
+
+## Flujo de datos
+```
+MCP oficial (Claude) ─┐
+Marketing API ────────┼─► filas de insights ─► metrics.normalize ─► aggregate ─► rules.decide ─► analysis ─► HTML/MD/JSON
+CSV Ads Manager ──────┘                                                                            │
+                                                                                                    └─► app web / agentes
+Brief ─► planner ─► spec (PAUSED, copies PENDIENTE) ─► agente creativo ─► validation ─► resumen humano ─► creator (PAUSED)
+```
+
+## Decisiones de diseño
+- **Sin dependencias**: funciona en cualquier entorno de Claude Code con Python ≥ 3.10.
+- **Defensa en profundidad**: instrucciones (CLAUDE.md) → validador → cliente que fuerza PAUSED → hook PreToolUse →
+  confirmación humana en la app.
+- **Determinismo auditable**: las cifras y decisiones salen del código (testeado), no de cálculos del modelo.
+- **Alcance**: si se agregan filas diarias el alcance queda marcado como aproximado (`reach_approx`) porque Meta
+  deduplica usuarios; para fatiga se piden insights agregados del periodo.
+- **Presupuestos**: el spec usa unidades de moneda; la conversión a unidad menor (céntimos) se hace al enviar,
+  respetando monedas sin decimales. El planificador redondea siempre hacia abajo para no superar lo aprobado.
+
+## Tests (`python3 -m unittest discover -s tests`)
+| Archivo | Cubre |
+|---|---|
+| `test_metrics.py`, `test_csv.py` | normalización, alias de eventos, CSV ES/EN, números locales |
+| `test_rules.py` | cada regla de decisión, fatiga, ROAS con CPA implícito, análisis completo y alertas |
+| `test_validation.py` | cada control del auditor + fuzzing (1.500 specs corruptos sin excepciones) |
+| `test_planner.py` | economía, modos, escalera de eventos, 2.000 planes aleatorios sin superar presupuesto |
+| `test_hook.py` | deny/ask/allow del guardarraíl para MCP y Bash |
+| `test_api_integration.py` | HTTP real contra `tests/fake_graph.py`: paginación, rate limit, errores, creación PAUSED, fallo parcial, verificación |
+| `test_webapp.py` | API de la app: CSRF, Host, path traversal, informes, CSV, plan, validar, crear con frase, cuenta |
+| `test_cli.py` | CLI como la usa una persona (subprocess), incluido `serve` |

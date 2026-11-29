@@ -12,6 +12,10 @@ Solo librería estándar de Python ≥ 3.10.
 
 ## Comandos
 ```bash
+# Diagnóstico y cuentas accesibles
+python3 scripts/metaads.py doctor
+python3 scripts/metaads.py fetch --list-accounts
+
 # Lectura (ads_read): últimos 7 días completos vs. 7 anteriores, nivel anuncio, con estado
 python3 scripts/fetch_insights.py --account act_XXX --last 7 --level ad --compare --with-status
 
@@ -27,9 +31,14 @@ python3 scripts/create_from_spec.py specs/mi_campana.json --account config/accou
 python3 scripts/create_from_spec.py specs/mi_campana.json --account config/account.json --execute
 ```
 
+Los mismos comandos están en la CLI unificada (`python3 scripts/metaads.py fetch|report|validate|create …`).
+Para probar sin tocar Meta, `META_GRAPH_URL` permite apuntar a un servidor simulado (lo usan los tests).
+
 ## Garantías de seguridad del cliente (`scripts/meta_ads/api_client.py`)
 - `create_campaign / create_adset / create_ad` lanzan `SpendSafetyError` si `status ≠ PAUSED` y fuerzan `PAUSED`.
-- No existe método de activación.
+- No existe método de activación ni de cambio de presupuesto de objetos existentes.
+- Tras `--execute` lee de vuelta cada objeto y verifica `status=PAUSED`; si Meta falla a mitad informa de lo creado.
+- Reintentos con backoff ante rate limit (códigos 4/17/32/613/80000+) y errores 5xx; el token se oculta en errores.
 - `dry_run=True` por defecto: registra las peticiones sin enviarlas.
 - Presupuestos: el spec usa unidades mayores (50.0 €); el script convierte a unidad menor (5000 céntimos),
   respetando monedas sin decimales.

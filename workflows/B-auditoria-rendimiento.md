@@ -12,7 +12,8 @@ Vía MCP, para periodo actual **y** anterior:
 - Insights nivel `ad` (incluye campaign/adset ids y nombres) con los campos de `.claude/agents/meta-analyst.md`.
 - Insights nivel cuenta con `time_increment=1` (serie diaria).
 - Estado (`effective_status`) de campañas, ad sets y anuncios; marca *Learning / Learning limited*.
-Guarda en `data/raw/`. Fallback: `python3 scripts/fetch_insights.py --account act_XXX --last 7 --level ad --compare --with-status --daily`.
+Guarda en `data/raw/`. Fallback: `python3 scripts/metaads.py fetch --account act_XXX --last 7 --compare --with-status --daily`.
+Sin MCP ni token: pide al usuario un export CSV de Ads Manager (nivel anuncio, periodo actual y anterior); `report` lo lee directamente.
 
 ## 3. Cálculo y reglas
 ```bash
