@@ -91,6 +91,12 @@ class FakeGraph:
                 if len(parts) == 2 and parts[1] == "insights":
                     tr = json.loads(q.get("time_range", "{}"))
                     rows = fake.insight_rows(q.get("level", "ad"), bool(q.get("time_increment")), tr.get("since", ""))
+                    if q.get("breakdowns"):
+                        dims = q["breakdowns"].split(",")
+                        vals = {"publisher_platform": ["facebook", "instagram"], "platform_position": ["feed", "reels"],
+                                "age": ["25-34", "35-44"], "gender": ["female", "male"]}
+                        rows = [dict(r, **{d: vals.get(d, ["x", "y"])[i % 2] for d in dims}, level="account")
+                                for i, r in enumerate(fake.insight_rows("account", False, tr.get("since", ""))[:4])]
                     page = int(q.get("after", "0"))
                     chunk = rows[page * 3:(page + 1) * 3]
                     res = {"data": chunk}

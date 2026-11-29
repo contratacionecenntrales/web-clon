@@ -9,7 +9,8 @@ Solo librería estándar de Python. No necesita instalar nada.
 
 | Pestaña | Qué hace |
 |---|---|
-| **Panel** | Genera el dashboard desde archivos (JSON del MCP/API o **CSV de Ads Manager**, español o inglés), desde Meta con token (`Descargar y analizar`: últimos N días + periodo anterior + serie diaria) o con datos de ejemplo. Lista el historial de informes. |
+| **Panel** | Genera el dashboard desde archivos (actual, anterior, diario y desgloses) (JSON del MCP/API o **CSV de Ads Manager**, español o inglés), desde Meta con token (`Descargar y analizar`: últimos N días + periodo anterior + serie diaria) o con datos de ejemplo. Lista el historial de informes. |
+| **Métricas avanzadas** | Elige un informe y verás arriba lo más importante (POAS, contribución, proyección del mes, sobrecoste, elasticidad, ganadores con significancia) y debajo la sección completa: rentabilidad, embudo con benchmarks, ángulo/formato/hook, confianza estadística, elasticidad, retención de video, concentración y desgloses. |
 | **Planificador** | Unidad económica (CPA máx., CPA objetivo, ROAS de equilibrio), evento de optimización según volumen, arquitectura (CONSOLIDADA / TESTING / TESTING+ESCALADO) y specs en PAUSED. "Abrir spec" lo lleva al editor. |
 | **Validar y crear** | Editor del spec → **Validar** (auditoría + resumen para aprobación) → **Dry-run** (peticiones que se enviarían) → **Crear en PAUSA** (requiere token y escribir `CREAR EN PAUSA`). Tras crear, lee de vuelta cada objeto y verifica que está PAUSED. |
 | **Configuración** | Estado (token, versión API, reglas, cuenta) y editor de `config/account.json`. |

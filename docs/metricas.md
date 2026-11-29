@@ -30,3 +30,26 @@
 ## Atribución
 Por defecto Meta usa *7 días clic + 1 día visualización*. Compara periodos siempre con la misma ventana y
 excluye el día en curso (datos incompletos). Los últimos 1–3 días pueden seguir sumando conversiones retrasadas.
+
+## Métricas avanzadas (`scripts/meta_ads/advanced.py`)
+
+| Métrica | Fórmula | Para qué sirve |
+|---|---|---|
+| Beneficio bruto | ingresos × margen bruto | Lo que deja la venta antes de publicidad |
+| Contribución | beneficio bruto − inversión | Dinero que realmente gana (o pierde) la cuenta |
+| **POAS** | beneficio bruto / inversión | ≥ 1 = la publicidad se paga sola. Mejor que el ROAS para decidir |
+| ROAS de equilibrio | 1 / margen | Por debajo, cada venta pierde dinero |
+| CPA de equilibrio | AOV × margen | CPA máximo antes de perder dinero |
+| Coste sobre objetivo | Σ max(0, gasto − conversiones × CPA objetivo) | Cuánto se pagó de más respecto al objetivo |
+| Embudo | paso / paso anterior | Visitas a landing/clic, carrito/visita, pago/carrito, compra/pago vs. benchmarks |
+| Proyección mensual | métrica del periodo × días del mes / días del periodo | Ritmo de gasto, conversiones y contribución |
+| Concentración | nº anuncios para el 80 % del gasto, cuota del top 20 %, 1/HHI | Dependencia de pocos anuncios (riesgo de fatiga) |
+| Confianza estadística | IC de Wilson de la CVR + test de dos proporciones vs. resto de la cuenta | Evita declarar ganadores por azar |
+| Elasticidad | pendiente log(CPA) ~ log(gasto) con datos diarios | +10 % de gasto ≈ (1,1^e − 1) de CPA: margen para escalar |
+| Retención de video | reproducciones 25/50/75/100 % sobre las de 3 s | Dónde se pierde la atención |
+| Ángulo / formato / hook | leídos de la nomenclatura (`VID_DOLOR_H2_V1`) | Qué ideas y formatos funcionan, no solo qué anuncios |
+| Desgloses | breakdowns plataforma/ubicación, edad/sexo | Dónde está el CPA bueno y el malo |
+
+Margen bruto: `gross_margin` en `config/account.json` (o `kpi.breakeven_roas`, del que se deduce el margen).
+Benchmarks del embudo y parámetros estadísticos: `config/decision_rules.json → benchmarks`.
+Desgloses: `metaads fetch … --breakdowns` o un CSV de Ads Manager con columnas Plataforma/Ubicación/Edad/Sexo.

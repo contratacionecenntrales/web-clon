@@ -101,6 +101,26 @@ class WebAppTests(unittest.TestCase):
         st, lst, _ = self.req("GET", "/api/reports")
         self.assertTrue(any(r["url"] == res["url"] and r["spend"] > 0 for r in lst["reports"]))
 
+    def test_analysis_endpoint_with_advanced_metrics(self):
+        _, sample, _ = self.req("GET", "/api/sample")
+        self.assertIn("breakdown", sample)
+        st, res, _ = self.req("POST", "/api/report", {"current": sample["current"], "previous": sample["previous"],
+                                                      "daily": sample["daily"], "breakdown": sample["breakdown"],
+                                                      "account": sample["account"]})
+        self.assertEqual(st, 200, res)
+        name = res["url"].split("/")[-1]
+        st, a, _ = self.req("GET", "/api/analysis/" + name)
+        self.assertEqual(st, 200, a)
+        adv = a["advanced"]
+        self.assertGreater(adv["economics"]["poas"], 1)
+        self.assertEqual(len(adv["breakdowns"]), 4)
+        self.assertEqual(a["html_url"], res["url"])
+        st, html, _ = self.req("GET", res["url"])
+        self.assertIn('id="advanced"', html)
+        self.assertIn("Confianza estadística", html)
+        for bad in ("../../CLAUDE.md", "command-center_..%2f..%2fx.html", "nope.html", "%00.json"):
+            self.assertEqual(self.req("GET", "/api/analysis/" + bad)[0], 404, bad)
+
     def test_report_from_csv(self):
         csv = ("Campaign name,Ad set name,Ad name,Amount spent (EUR),Impressions,Reach,Link clicks,Purchases,"
                "Purchases conversion value,Reporting starts,Reporting ends\n"
@@ -176,6 +196,8 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/account", {"account": {"ad_account_id": "123", "currency": "euro"}})[0], 400)
         self.assertEqual(self.req("POST", "/api/account", {"account": {"ad_account_id": "act_1",
                                                                        "note": "EAA" + "B" * 30}})[0], 400)
+        self.assertEqual(self.req("POST", "/api/account", {"account": {"gross_margin": "60%"}})[0], 400)
+        self.assertEqual(self.req("POST", "/api/account", {"account": {"gross_margin": 150}})[0], 400)
         good = {"ad_account_id": "act_1", "currency": "EUR", "conversion_event": "purchase",
                 "kpi": {"type": "CPA", "target_cpa": 25}}
         self.assertEqual(self.req("POST", "/api/account", {"account": good})[0], 200)

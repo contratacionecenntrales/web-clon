@@ -1,5 +1,5 @@
 {
-  "_doc": "Copia este archivo a config/account.json (ignorado por git) y rellénalo. No pongas aquí el token: va en .env (META_ACCESS_TOKEN).",
+  "_doc": "Copia este archivo a config/account.json (ignorado por git) y rellénalo. No pongas aquí el token: va en .env (META_ACCESS_TOKEN). gross_margin (0-1) habilita beneficio, POAS y CPA de equilibrio en las métricas avanzadas.",
   "business_portfolio": "Nombre del portfolio comercial",
   "ad_account_id": "act_0000000000",
   "account_name": "Cuenta de ejemplo",
@@ -9,6 +9,7 @@
   "instagram_actor_id": "000000000000000",
   "pixel_id": "000000000000000",
   "conversion_event": "purchase",
+  "gross_margin": 0.6,
   "kpi": {
     "type": "CPA",
     "target_cpa": 25.0,

@@ -37,7 +37,7 @@ def save(rows: list, out_dir: Path, name: str) -> Path:
 
 def fetch(client: MetaAdsClient, account: str, since: dt.date, until: dt.date, level: str = "ad",
           compare: bool = False, daily: bool = False, with_status: bool = False,
-          out_dir: Path = RAW_DIR) -> dict[str, str]:
+          out_dir: Path = RAW_DIR, breakdowns: bool = False) -> dict[str, str]:
     statuses = client.statuses(account, level) if with_status and level != "account" else {}
     paths: dict[str, str] = {}
 
@@ -56,4 +56,9 @@ def fetch(client: MetaAdsClient, account: str, since: dt.date, until: dt.date, l
     if daily:
         rows = client.insights(account, since.isoformat(), until.isoformat(), level="account", time_increment=1)
         paths["daily"] = str(save(rows, out_dir, f"{since}_{until}_{account}_account_daily.json"))
+    if breakdowns:
+        rows = []
+        for bd in ("publisher_platform,platform_position", "age,gender"):
+            rows += client.insights(account, since.isoformat(), until.isoformat(), level="account", breakdowns=bd)
+        paths["breakdown"] = str(save(rows, out_dir, f"{since}_{until}_{account}_account_breakdown.json"))
     return paths

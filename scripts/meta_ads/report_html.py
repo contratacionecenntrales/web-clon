@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import html
-import json
 from typing import Any
 
+from .report_advanced import CSS as ADV_CSS, render_advanced
+from .report_html_base import fmt, safe_json
 from .rules import HOLD, INSUFFICIENT, ITERATE, KILL, SCALE
 
 LOWER_IS_BETTER = {"cpa", "cpm", "cpc_link", "frequency"}
@@ -18,25 +19,6 @@ KPI_TILES = [
     ("roas", "ROAS", "x"), ("ctr_link", "CTR link", "pct"), ("cpm", "CPM", "money"),
     ("frequency", "Frecuencia", "dec"), ("hook_rate", "Hook rate", "pct"),
 ]
-
-
-def safe_json(obj: Any) -> str:
-    """JSON seguro para incrustar en <script>: no se HTML-escapa (rompería el JSON) pero se neutraliza '</'."""
-    return json.dumps(obj, default=str, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-
-
-def fmt(v: Any, kind: str, cur: str = "") -> str:
-    if v is None:
-        return "—"
-    if kind == "money":
-        return f"{v:,.2f} {cur}".replace(",", "X").replace(".", ",").replace("X", ".").strip()
-    if kind == "int":
-        return f"{v:,.0f}".replace(",", ".")
-    if kind == "pct":
-        return f"{v:.2f} %".replace(".", ",")
-    if kind == "x":
-        return f"{v:.2f}×".replace(".", ",")
-    return f"{v:.2f}".replace(".", ",")
 
 
 def _delta_html(key: str, d: float | None) -> str:
@@ -164,7 +146,7 @@ document.querySelectorAll('[data-tip]').forEach(el=>{
  el.addEventListener('mouseleave',()=>tip.style.opacity=0)});
 document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('click',()=>{
  document.querySelectorAll('.filters button').forEach(x=>x.setAttribute('aria-pressed',x===b));
- const f=b.dataset.f;document.querySelectorAll('tbody tr').forEach(tr=>{tr.hidden=!(f==='ALL'||tr.dataset.d===f)})}));
+ const f=b.dataset.f;document.querySelectorAll('#decisions tbody tr').forEach(tr=>{tr.hidden=!(f==='ALL'||tr.dataset.d===f)})}));
 """
 
 
@@ -225,16 +207,17 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
     period = f'{a["period"]["since"]} → {a["period"]["until"]}' if a["period"]["since"] else "Periodo del export"
     comp = "vs. periodo anterior" if a["period"]["has_comparison"] else "sin periodo de comparación"
     return f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Meta Ads Command Center</title><style>{CSS}</style></head><body><main>
+<title>Meta Ads Command Center</title><style>{CSS}{ADV_CSS}</style></head><body><main>
 <header><h1>{title}</h1><p>{period} · {comp} · Evento: {html.escape(str(acc.get("conversion_event") or "—"))} · Nivel: {a["level"]}</p>
 <span class="badge-safe">Solo lectura · las acciones son propuestas que requieren aprobación humana</span></header>
 <section><h2>KPIs de la cuenta</h2><div class="tiles">{"".join(tiles)}</div></section>
 <section><h2>Alertas</h2><ul class="alerts">{alerts}</ul></section>
 <section><h2>Tendencias</h2><div class="charts">{"".join(charts)}</div></section>
 <section><h2>Decisiones por {"anuncio" if a["level"] == "ad" else a["level"]}</h2><div class="filters">{"".join(filters)}</div>
-<div class="tablewrap"><table><thead><tr><th class="l">Decisión</th><th class="l">Nombre</th><th>Inversión</th><th>Conv.</th><th>CPA</th><th>ROAS</th>
+<div class="tablewrap"><table id="decisions"><thead><tr><th class="l">Decisión</th><th class="l">Nombre</th><th>Inversión</th><th>Conv.</th><th>CPA</th><th>ROAS</th>
 <th>CTR link</th><th>CPM</th><th>Frec.</th><th>Hook</th><th>Hold</th><th class="l">Motivo → acción propuesta</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></section>
+{render_advanced(a.get("advanced"), cur)}
 <footer>Generado {generated_at} · Umbrales: config/decision_rules.json{ref_note}{reach_note}</footer>
 </main><div id="tip" role="tooltip"></div><script>{JS}</script>
 <script type="application/json" id="data">{safe_json({"kpis": a["kpis"], "decision_counts": counts})}</script>
@@ -249,6 +232,34 @@ def render_markdown(a: dict[str, Any]) -> str:
     for key, label, kind in KPI_TILES:
         d = k[key]["delta"]
         lines.append(f"| {label} | {fmt(k[key]['value'], kind, cur)} | {'—' if d is None else f'{d:+.1f} %'} |")
+    adv = a.get("advanced") or {}
+    if adv:
+        eco, f, el, pac = adv.get("economics", {}), adv.get("funnel", {}), adv.get("elasticity", {}), adv.get("pacing") or {}
+        lines += ["", "## Métricas avanzadas"]
+        if eco.get("gross_margin"):
+            lines.append(f"- Rentabilidad: POAS {fmt(eco.get('poas'), 'x')} · contribución {fmt(eco.get('contribution'), 'money', cur)} "
+                         f"· ROAS de equilibrio {fmt(eco.get('breakeven_roas'), 'x')} · CPA de equilibrio {fmt(eco.get('breakeven_cpa'), 'money', cur)}")
+        if eco.get("excess_cost_over_target") is not None:
+            lines.append(f"- Coste pagado por encima del CPA objetivo: {fmt(eco['excess_cost_over_target'], 'money', cur)}")
+        if pac:
+            lines.append(f"- Proyección {pac['month']}: inversión {fmt(pac['month_spend'], 'money', cur)} · "
+                         f"{fmt(pac['month_conversions'], 'int')} conversiones")
+        lines.append("- Embudo: " + " → ".join(f"{s_['label']} {fmt(s_['count'], 'int')}"
+                                              + (f" ({fmt(s_['rate_from_previous_pct'], 'pct')})" if s_['rate_from_previous_pct'] is not None else "")
+                                              for s_ in f.get("steps", [])))
+        if f.get("worst_step"):
+            lines.append(f"- Paso débil: {f['worst_step']} ({f['worst_gap_pct']:+.0f} % vs. benchmark)")
+        if el.get("available"):
+            lines.append(f"- Elasticidad: {el['interpretation']}")
+        conf = (adv.get("confidence") or {}).get("rows", [])
+        sig = [f"{r['name']} ({r['verdict'].split()[-1]})" for r in conf if r["verdict"].startswith("Significativamente")]
+        if sig:
+            lines.append("- Diferencias estadísticamente significativas: " + ", ".join(sig))
+        for bd in adv.get("breakdowns") or []:
+            bad = [g["key"] for g in bd["groups"] if g.get("vs_target") == "peor"]
+            good = [g["key"] for g in bd["groups"] if g.get("vs_target") == "mejor"]
+            if bad or good:
+                lines.append(f"- {bd['label']}: mejor {', '.join(good) or '—'} · peor {', '.join(bad) or '—'}")
     lines += ["", "## Alertas"]
     lines += [f"- [{x['level']}] {x['text']}" for x in a["alerts"]] or ["- Sin alertas"]
     lines += ["", "## Acciones propuestas (requieren aprobación humana)", "",

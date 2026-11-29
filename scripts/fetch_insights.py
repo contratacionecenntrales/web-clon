@@ -30,6 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--level", default="ad", choices=["campaign", "adset", "ad"])
     ap.add_argument("--compare", action="store_true", help="Descarga también el periodo anterior equivalente")
     ap.add_argument("--daily", action="store_true", help="Serie diaria a nivel cuenta (time_increment=1)")
+    ap.add_argument("--breakdowns", action="store_true", help="Desgloses plataforma/ubicación y edad/sexo (nivel cuenta)")
     ap.add_argument("--with-status", action="store_true", help="Añade effective_status a cada fila")
     ap.add_argument("--out", default=str(RAW_DIR))
     args = ap.parse_args(argv)
@@ -44,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("--account es obligatorio (o usa --list-accounts)")
         since, until = resolve_period(args.last, args.since, args.until)
         paths = fetch(client, args.account, since, until, args.level, args.compare, args.daily,
-                      args.with_status, Path(args.out))
+                      args.with_status, Path(args.out), breakdowns=args.breakdowns)
     except (ValueError, MetaAPIError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
@@ -55,6 +56,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd += f" --compare {paths['previous']}"
     if "daily" in paths:
         cmd += f" --daily {paths['daily']}"
+    if "breakdown" in paths:
+        cmd += f" --breakdown {paths['breakdown']}"
     print(f"\nSiguiente paso:\n  {cmd}")
     return 0
 

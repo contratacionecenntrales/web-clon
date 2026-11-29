@@ -14,7 +14,10 @@ scripts/
     ├── csv_import.py    exports de Ads Manager (ES/EN, coma o punto decimal, filas de totales)
     ├── rules.py         motor de decisión (PAUSAR/ESCALAR/ITERAR/MANTENER/DATOS INSUFICIENTES) + fatiga
     ├── analysis.py      análisis de periodo: comparación, alertas, serie diaria, concentración
+    ├── advanced.py      métricas avanzadas: embudo, POAS, ritmo, Pareto, ángulo/formato/hook, estadística, elasticidad, video, desgloses
     ├── report_html.py   dashboard HTML autocontenido + resumen Markdown
+    ├── report_advanced.py  render de la sección «Métricas avanzadas»
+    ├── report_html_base.py formato numérico compartido
     ├── reporting.py     servicio: archivos → análisis → html/md/json
     ├── planner.py       estratega determinista: unidad económica → arquitectura → specs PAUSED
     ├── validation.py    auditor determinista del spec (seguridad de gasto, coherencia, políticas, integridad)
@@ -48,6 +51,7 @@ Brief ─► planner ─► spec (PAUSED, copies PENDIENTE) ─► agente creati
 | Archivo | Cubre |
 |---|---|
 | `test_metrics.py`, `test_csv.py` | normalización, alias de eventos, CSV ES/EN, números locales |
+| `test_advanced.py` | Wilson y test de proporciones con valores de referencia, embudo, POAS, ritmo, Pareto, nomenclatura, elasticidad, video, desgloses, fuzzing de 400 cuentas aleatorias |
 | `test_rules.py` | cada regla de decisión, fatiga, ROAS con CPA implícito, análisis completo y alertas |
 | `test_validation.py` | cada control del auditor + fuzzing (1.500 specs corruptos sin excepciones) |
 | `test_planner.py` | economía, modos, escalera de eventos, 2.000 planes aleatorios sin superar presupuesto |

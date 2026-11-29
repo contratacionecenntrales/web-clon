@@ -19,6 +19,18 @@
     "value": "1285"
    },
    {
+    "action_type": "landing_page_view",
+    "value": "949"
+   },
+   {
+    "action_type": "omni_add_to_cart",
+    "value": "224"
+   },
+   {
+    "action_type": "omni_initiated_checkout",
+    "value": "90"
+   },
+   {
     "action_type": "omni_purchase",
     "value": "52"
    },
@@ -43,6 +55,30 @@
     "action_type": "video_view",
     "value": "3941"
    }
+  ],
+  "video_p25_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "15482"
+   }
+  ],
+  "video_p50_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "9289"
+   }
+  ],
+  "video_p75_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "6193"
+   }
+  ],
+  "video_p100_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "3659"
+   }
   ]
  },
  {
@@ -63,6 +99,18 @@
    {
     "action_type": "link_click",
     "value": "1389"
+   },
+   {
+    "action_type": "landing_page_view",
+    "value": "1051"
+   },
+   {
+    "action_type": "omni_add_to_cart",
+    "value": "259"
+   },
+   {
+    "action_type": "omni_initiated_checkout",
+    "value": "120"
    },
    {
     "action_type": "omni_purchase",
@@ -89,6 +137,30 @@
     "action_type": "video_view",
     "value": "3239"
    }
+  ],
+  "video_p25_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "16195"
+   }
+  ],
+  "video_p50_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "9717"
+   }
+  ],
+  "video_p75_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "6478"
+   }
+  ],
+  "video_p100_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "3827"
+   }
   ]
  },
  {
@@ -109,6 +181,18 @@
    {
     "action_type": "link_click",
     "value": "200"
+   },
+   {
+    "action_type": "landing_page_view",
+    "value": "149"
+   },
+   {
+    "action_type": "omni_add_to_cart",
+    "value": "16"
+   },
+   {
+    "action_type": "omni_initiated_checkout",
+    "value": "8"
    },
    {
     "action_type": "omni_purchase",
@@ -147,6 +231,18 @@
     "value": "359"
    },
    {
+    "action_type": "landing_page_view",
+    "value": "269"
+   },
+   {
+    "action_type": "omni_add_to_cart",
+    "value": "42"
+   },
+   {
+    "action_type": "omni_initiated_checkout",
+    "value": "18"
+   },
+   {
     "action_type": "omni_purchase",
     "value": "10"
    },
@@ -171,6 +267,30 @@
     "action_type": "video_view",
     "value": "574"
    }
+  ],
+  "video_p25_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "3509"
+   }
+  ],
+  "video_p50_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "2105"
+   }
+  ],
+  "video_p75_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "1403"
+   }
+  ],
+  "video_p100_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "829"
+   }
   ]
  },
  {
@@ -191,6 +311,18 @@
    {
     "action_type": "link_click",
     "value": "216"
+   },
+   {
+    "action_type": "landing_page_view",
+    "value": "159"
+   },
+   {
+    "action_type": "omni_add_to_cart",
+    "value": "4"
+   },
+   {
+    "action_type": "omni_initiated_checkout",
+    "value": "1"
    }
   ],
   "action_values": [],
@@ -216,6 +348,18 @@
     "value": "204"
    },
    {
+    "action_type": "landing_page_view",
+    "value": "160"
+   },
+   {
+    "action_type": "omni_add_to_cart",
+    "value": "42"
+   },
+   {
+    "action_type": "omni_initiated_checkout",
+    "value": "17"
+   },
+   {
     "action_type": "omni_purchase",
     "value": "10"
    },
@@ -239,6 +383,30 @@
    {
     "action_type": "video_view",
     "value": "638"
+   }
+  ],
+  "video_p25_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "2196"
+   }
+  ],
+  "video_p50_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "1317"
+   }
+  ],
+  "video_p75_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "878"
+   }
+  ],
+  "video_p100_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "519"
    }
   ]
  }

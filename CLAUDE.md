@@ -63,8 +63,8 @@ Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que it
 | Diagnóstico del entorno | `python3 scripts/metaads.py doctor` |
 | Unidad económica, evento, arquitectura y spec esqueleto | `python3 scripts/metaads.py plan brief.json --out specs/` |
 | Auditoría de un spec | `python3 scripts/metaads.py validate specs/X.json --account config/account.json` |
-| Dashboard + decisiones desde JSON (MCP/API) o CSV de Ads Manager | `python3 scripts/metaads.py report --input … --compare … --daily …` |
-| Fallback de lectura por Marketing API | `python3 scripts/metaads.py fetch --account act_X --last 7 --compare --daily --with-status` |
+| Dashboard + decisiones + métricas avanzadas desde JSON (MCP/API) o CSV de Ads Manager | `python3 scripts/metaads.py report --input … --compare … --daily … --breakdown …` |
+| Fallback de lectura por Marketing API | `python3 scripts/metaads.py fetch --account act_X --last 7 --compare --daily --with-status --breakdowns` |
 | Creación en PAUSED por Marketing API | `python3 scripts/metaads.py create specs/X.json` (dry-run) → `--execute` solo tras «OK, crea en pausa» |
 | App web para el humano | `python3 scripts/metaads.py serve` (el humano crea con la frase `CREAR EN PAUSA`; tú no llames a `/api/create`) |
 

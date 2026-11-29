@@ -24,8 +24,20 @@ CONVERSION_ALIASES: dict[str, list[str]] = {
     "schedule": ["schedule", "offsite_conversion.fb_pixel_custom.schedule"],
 }
 VIDEO_3S_TYPES = ["video_view"]
+# Pasos intermedios del embudo (alias, primero presente gana)
+FUNNEL_ALIASES: dict[str, list[str]] = {
+    "landing_page_views": ["omni_landing_page_view", "landing_page_view"],
+    "add_to_cart": CONVERSION_ALIASES["add_to_cart"],
+    "initiate_checkout": CONVERSION_ALIASES["initiate_checkout"],
+}
+VIDEO_PCT_FIELDS = {"video_p25": "video_p25_watched_actions", "video_p50": "video_p50_watched_actions",
+                    "video_p75": "video_p75_watched_actions", "video_p100": "video_p100_watched_actions"}
 ADDITIVE = ("spend", "impressions", "reach", "link_clicks", "conversions", "conversion_value",
-            "video_3s", "thruplays")
+            "video_3s", "thruplays", "landing_page_views", "add_to_cart", "initiate_checkout",
+            "video_p25", "video_p50", "video_p75", "video_p100")
+# Dimensiones de desglose de la Marketing API (breakdowns)
+BREAKDOWN_KEYS = ("publisher_platform", "platform_position", "impression_device", "device_platform",
+                  "age", "gender", "country", "region")
 
 
 def num(v: Any) -> float:
@@ -80,6 +92,13 @@ class Row:
     conversion_value: float = 0.0
     video_3s: float = 0.0
     thruplays: float = 0.0
+    landing_page_views: float = 0.0
+    add_to_cart: float = 0.0
+    initiate_checkout: float = 0.0
+    video_p25: float = 0.0
+    video_p50: float = 0.0
+    video_p75: float = 0.0
+    video_p100: float = 0.0
     reach_approx: bool = False   # True si el alcance se obtuvo sumando filas (Meta deduplica: se sobreestima)
     days: int = 1
     extra: dict = field(default_factory=dict)
@@ -174,6 +193,16 @@ def normalize(raw: dict[str, Any], conversion_event: str = "purchase", level: st
     thru_raw = raw.get("video_thruplay_watched_actions")
     thru = _sum_list(thru_raw) if isinstance(thru_raw, list) else num(raw.get("thruplays"))
 
+    funnel: dict[str, float] = {}
+    for f, al in FUNNEL_ALIASES.items():
+        v = _pick(actions, al)
+        funnel[f] = v if v is not None else num(raw.get(f))
+    vpct: dict[str, float] = {}
+    for f, api_field in VIDEO_PCT_FIELDS.items():
+        v = raw.get(api_field)
+        vpct[f] = _sum_list(v) if isinstance(v, list) else num(raw.get(f))
+    extra = {k: str(raw[k]) for k in BREAKDOWN_KEYS if raw.get(k) not in (None, "")}
+
     reach = num(raw.get("reach"))
     impressions = num(raw.get("impressions"))
     if not reach and impressions and num(raw.get("frequency")):
@@ -190,7 +219,7 @@ def normalize(raw: dict[str, Any], conversion_event: str = "purchase", level: st
         spend=num(raw.get("spend")), impressions=impressions, reach=reach,
         link_clicks=num(raw.get("inline_link_clicks", raw.get("link_clicks"))),
         conversions=conversions, conversion_value=conv_value,
-        video_3s=video_3s, thruplays=thru,
+        video_3s=video_3s, thruplays=thru, **funnel, **vpct, extra=extra,
     )
 
 

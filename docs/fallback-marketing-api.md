@@ -16,6 +16,9 @@ Solo librería estándar de Python ≥ 3.10.
 python3 scripts/metaads.py doctor
 python3 scripts/metaads.py fetch --list-accounts
 
+# Todo para el dashboard y las métricas avanzadas (incluye desgloses plataforma/ubicación y edad/sexo)
+python3 scripts/metaads.py fetch --account act_XXX --last 7 --compare --daily --with-status --breakdowns
+
 # Lectura (ads_read): últimos 7 días completos vs. 7 anteriores, nivel anuncio, con estado
 python3 scripts/fetch_insights.py --account act_XXX --last 7 --level ad --compare --with-status
 

@@ -5,6 +5,7 @@
  "currency": "EUR",
  "timezone": "Europe/Madrid",
  "conversion_event": "purchase",
+ "gross_margin": 0.6,
  "kpi": {
   "type": "CPA",
   "target_cpa": 22.0,

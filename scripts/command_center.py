@@ -28,6 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--input", help="Insights del periodo actual (JSON o CSV)")
     ap.add_argument("--compare", help="Insights del periodo anterior (mismo nivel)")
     ap.add_argument("--daily", help="Insights diarios de cuenta (time_increment=1), opcional")
+    ap.add_argument("--breakdown", action="append", help="Insights con breakdowns (plataforma/ubicación, edad/sexo…); repetible")
     ap.add_argument("--account", help=f"Config de cuenta (por defecto {ACCOUNT_PATH.relative_to(ACCOUNT_PATH.parents[1])} si existe)")
     ap.add_argument("--rules", help="Ruta alternativa a decision_rules.json")
     ap.add_argument("--out", default=str(REPORTS_DIR))
@@ -38,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
         args.input = str(SAMPLE_DIR / "insights_current.json")
         args.compare = str(SAMPLE_DIR / "insights_previous.json")
         args.daily = str(SAMPLE_DIR / "insights_daily.json")
+        args.breakdown = [str(SAMPLE_DIR / "insights_breakdown.json")]
         args.account = args.account or str(SAMPLE_DIR / "account_sample.json")
     if not args.input:
         ap.error("--input es obligatorio (o usa --demo)")
@@ -48,7 +50,8 @@ def main(argv: list[str] | None = None) -> int:
         current = read_rows(args.input, event) or []
         previous = read_rows(args.compare, event)
         daily = read_rows(args.daily, event)
-        res = build_report(current, previous, account, args.out, daily, args.rules)
+        breakdown = [r for path in (args.breakdown or []) for r in (read_rows(path, event) or [])] or None
+        res = build_report(current, previous, account, args.out, daily, args.rules, breakdown=breakdown)
     except (ValueError, RulesError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2

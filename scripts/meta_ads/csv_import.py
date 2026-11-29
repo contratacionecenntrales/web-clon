@@ -40,13 +40,31 @@ COLUMN_MAP: dict[str, list[str]] = {
     "video_3s": ["3 second video plays", "reproducciones de video de 3 segundos", "reproducciones de 3 segundos del video",
                  "3 second video views"],
     "thruplays": ["thruplays", "thruplay"],
+    "landing_page_views": ["landing page views", "visitas a la pagina de destino", "website landing page views",
+                           "visitas a la pagina de destino del sitio web"],
+    "add_to_cart": ["adds to cart", "website adds to cart", "articulos anadidos al carrito",
+                    "articulos anadidos al carrito en el sitio web", "anadir al carrito"],
+    "initiate_checkout": ["checkouts initiated", "website checkouts initiated", "pagos iniciados",
+                          "pagos iniciados en el sitio web"],
+    "video_p25": ["video plays at 25", "reproducciones de video hasta el 25", "reproducciones del video hasta el 25"],
+    "video_p50": ["video plays at 50", "reproducciones de video hasta el 50", "reproducciones del video hasta el 50"],
+    "video_p75": ["video plays at 75", "reproducciones de video hasta el 75", "reproducciones del video hasta el 75"],
+    "video_p100": ["video plays at 100", "reproducciones de video hasta el 100", "reproducciones del video hasta el 100"],
+    "publisher_platform": ["platform", "plataforma"],
+    "platform_position": ["placement", "ubicacion"],
+    "impression_device": ["impression device", "dispositivo de impresion"],
+    "age": ["age", "edad"],
+    "gender": ["gender", "sexo", "genero"],
+    "country": ["country", "pais"],
     "date_start": ["day", "dia", "reporting starts", "inicio del informe"],
     "date_stop": ["reporting ends", "fin del informe"],
     "effective_status": ["ad delivery", "delivery status", "entrega del anuncio", "entrega", "delivery",
                          "estado de entrega"],
 }
-COUNT_FIELDS = {"purchases", "leads", "results", "impressions", "reach", "link_clicks", "video_3s", "thruplays"}
-EXACT_ONLY = {"campana", "anuncio", "entrega", "delivery", "spend", "dia", "day", "thruplay"}
+COUNT_FIELDS = {"purchases", "leads", "results", "impressions", "reach", "link_clicks", "video_3s", "thruplays",
+                "landing_page_views", "add_to_cart", "initiate_checkout", "video_p25", "video_p50", "video_p75", "video_p100"}
+EXACT_ONLY = {"platform", "plataforma", "placement", "ubicacion", "age", "edad", "gender", "sexo", "genero",
+              "country", "pais", "campana", "anuncio", "entrega", "delivery", "spend", "dia", "day", "thruplay"}
 STATUS_MAP = {"active": "ACTIVE", "activo": "ACTIVE", "activa": "ACTIVE", "inactive": "PAUSED",
               "inactivo": "PAUSED", "pausado": "PAUSED", "paused": "PAUSED", "not delivering": "PAUSED",
               "no se esta publicando": "PAUSED", "learning": "ACTIVE_LEARNING", "aprendizaje": "ACTIVE_LEARNING",
@@ -132,6 +150,13 @@ def read_csv_text(text: str, conversion_event: str = "purchase") -> list[dict[st
             "video_3s": parse_number(get("video_3s"), dec),
             "thruplays": parse_number(get("thruplays"), dec),
         }
+        for f in ("landing_page_views", "add_to_cart", "initiate_checkout", "video_p25", "video_p50", "video_p75",
+                  "video_p100"):
+            if f in cols:
+                row[f] = parse_number(get(f), dec)
+        for f in ("publisher_platform", "platform_position", "impression_device", "age", "gender", "country"):
+            if f in cols and (get(f) or "").strip():
+                row[f] = get(f).strip().lower() if f in ("publisher_platform", "platform_position", "gender") else get(f).strip()
         for f in ("campaign_name", "adset_name", "ad_name", "campaign_id", "adset_id", "ad_id", "date_start", "date_stop"):
             if f in cols and (get(f) or "").strip():
                 row[f] = get(f).strip()

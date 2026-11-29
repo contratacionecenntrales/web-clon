@@ -1,0 +1,296 @@
+[
+ {
+  "publisher_platform": "facebook",
+  "platform_position": "feed",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "744.83",
+  "impressions": "74352",
+  "inline_link_clicks": "948",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "32"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1952.00"
+   }
+  ]
+ },
+ {
+  "publisher_platform": "instagram",
+  "platform_position": "feed",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "446.90",
+  "impressions": "44611",
+  "inline_link_clicks": "583",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "20"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1220.00"
+   }
+  ]
+ },
+ {
+  "publisher_platform": "instagram",
+  "platform_position": "instagram_reels",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "670.35",
+  "impressions": "90338",
+  "inline_link_clicks": "953",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "35"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "2135.00"
+   }
+  ]
+ },
+ {
+  "publisher_platform": "instagram",
+  "platform_position": "instagram_stories",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "297.93",
+  "impressions": "34202",
+  "inline_link_clicks": "353",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "11"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "671.00"
+   }
+  ]
+ },
+ {
+  "publisher_platform": "audience_network",
+  "platform_position": "classic",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "124.14",
+  "impressions": "27262",
+  "inline_link_clicks": "97",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "2"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "122.00"
+   }
+  ]
+ },
+ {
+  "publisher_platform": "facebook",
+  "platform_position": "facebook_reels",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "198.62",
+  "impressions": "27758",
+  "inline_link_clicks": "266",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "9"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "549.00"
+   }
+  ]
+ },
+ {
+  "age": "18-24",
+  "gender": "female",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "198.62",
+  "impressions": "24784",
+  "inline_link_clicks": "213",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "6"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "366.00"
+   }
+  ]
+ },
+ {
+  "age": "25-34",
+  "gender": "female",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "546.21",
+  "impressions": "54525",
+  "inline_link_clicks": "754",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "27"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1647.00"
+   }
+  ]
+ },
+ {
+  "age": "35-44",
+  "gender": "female",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "496.55",
+  "impressions": "49568",
+  "inline_link_clicks": "666",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "23"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1403.00"
+   }
+  ]
+ },
+ {
+  "age": "45-54",
+  "gender": "female",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "248.28",
+  "impressions": "24784",
+  "inline_link_clicks": "301",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "10"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "610.00"
+   }
+  ]
+ },
+ {
+  "age": "25-34",
+  "gender": "male",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "347.59",
+  "impressions": "34697",
+  "inline_link_clicks": "431",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "14"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "854.00"
+   }
+  ]
+ },
+ {
+  "age": "35-44",
+  "gender": "male",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "347.59",
+  "impressions": "34697",
+  "inline_link_clicks": "442",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "15"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "915.00"
+   }
+  ]
+ },
+ {
+  "age": "45-54",
+  "gender": "male",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "173.79",
+  "impressions": "17348",
+  "inline_link_clicks": "197",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "6"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "366.00"
+   }
+  ]
+ },
+ {
+  "age": "55-64",
+  "gender": "male",
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28",
+  "spend": "124.14",
+  "impressions": "10533",
+  "inline_link_clicks": "124",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "3"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "183.00"
+   }
+  ]
+ }
+]

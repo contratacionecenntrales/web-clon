@@ -48,6 +48,9 @@ def check_account(data: Any) -> list[str]:
     cur = data.get("currency")
     if cur and not re.fullmatch(r"[A-Z]{3}", str(cur)):
         out.append("currency debe ser un código ISO de 3 letras (EUR, USD…)")
+    gm = data.get("gross_margin")
+    if gm is not None and (isinstance(gm, bool) or not isinstance(gm, (int, float)) or not 0 < gm <= 100):
+        out.append("gross_margin debe ser un número entre 0 y 1 (o 0–100 %)")
     kpi = data.get("kpi", {})
     if kpi and not isinstance(kpi, dict):
         out.append("kpi debe ser un objeto")

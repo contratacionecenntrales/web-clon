@@ -72,6 +72,7 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
   <div class="brand">Meta Ads Command Center<small>Human-in-the-loop · todo se crea en PAUSED</small></div>
   <nav role="tablist">
     <button role="tab" data-view="panel" aria-selected="true">Panel</button>
+    <button role="tab" data-view="advanced" aria-selected="false">Métricas avanzadas</button>
     <button role="tab" data-view="planner" aria-selected="false">Planificador</button>
     <button role="tab" data-view="campaign" aria-selected="false">Validar y crear</button>
     <button role="tab" data-view="settings" aria-selected="false">Configuración</button>
@@ -90,6 +91,7 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
       <div class="field drop"><label for="fCur">Periodo actual * (JSON o CSV)</label><input type="file" id="fCur" accept=".json,.csv,.tsv,.txt"></div>
       <div class="field drop"><label for="fPrev">Periodo anterior (opcional, para comparar)</label><input type="file" id="fPrev" accept=".json,.csv,.tsv,.txt"></div>
       <div class="field drop"><label for="fDaily">Serie diaria de cuenta (opcional)</label><input type="file" id="fDaily" accept=".json,.csv,.tsv,.txt"></div>
+      <div class="field drop"><label for="fBreak">Desgloses: plataforma/ubicación, edad/sexo (opcional, métricas avanzadas)</label><input type="file" id="fBreak" accept=".json,.csv,.tsv,.txt"></div>
       <div class="row"><button class="btn primary" id="btnReport">Generar informe</button><button class="btn" id="btnDemo">Probar con datos de ejemplo</button></div>
     </div>
     <div class="card">
@@ -103,6 +105,18 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
   </div>
   <div id="reportResult"></div>
   <div class="card"><h2>Informes generados</h2><div id="reportsList" class="tablewrap muted">Cargando…</div></div>
+</section>
+
+<!-- ============================ ADVANCED ============================ -->
+<section id="view-advanced" class="hidden">
+  <h1>Métricas avanzadas</h1>
+  <p class="lead">Rentabilidad real (POAS), embudo con benchmarks, proyección del mes, rendimiento por ángulo/formato/hook, confianza estadística, elasticidad del escalado, retención de video, concentración y desgloses.</p>
+  <div class="card row" style="justify-content:space-between">
+    <div class="field" style="flex:1;min-width:240px;margin:0"><label for="advSelect">Informe</label><select id="advSelect"><option value="">Cargando…</option></select></div>
+    <a class="btn" id="advOpen" href="#" target="_blank" rel="noopener">Abrir informe completo ↗</a>
+  </div>
+  <div id="advHighlights"></div>
+  <iframe id="advFrame" title="Métricas avanzadas" class="hidden" style="height:85vh"></iframe>
 </section>
 
 <!-- ============================ PLANNER ============================ -->
@@ -204,7 +218,9 @@ function show(view) {
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "view-" + view));
   try { localStorage.setItem("mcc_view", view); } catch {}
+  window.scrollTo(0, 0);
   if (view === "settings") loadSettings();
+  if (view === "advanced") loadAdvancedList();
 }
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.view)));
 
@@ -241,14 +257,14 @@ function renderReport(res) {
 }
 
 $("#btnReport").addEventListener("click", e => busy(e.currentTarget, async () => {
-  const [current, previous, daily] = await Promise.all(["#fCur", "#fPrev", "#fDaily"].map(s => readFile($(s).files[0])));
+  const [current, previous, daily, breakdown] = await Promise.all(["#fCur", "#fPrev", "#fDaily", "#fBreak"].map(s => readFile($(s).files[0])));
   if (!current) throw new Error("Selecciona al menos el archivo del periodo actual");
-  renderReport(await api("/api/report", {current, previous, daily}));
+  renderReport(await api("/api/report", {current, previous, daily, breakdown}));
   toast("Informe generado");
 }));
 $("#btnDemo").addEventListener("click", e => busy(e.currentTarget, async () => {
   const s = await api("/api/sample");
-  renderReport(await api("/api/report", {current: s.current, previous: s.previous, daily: s.daily, account: s.account, tag: "demo"}));
+  renderReport(await api("/api/report", {current: s.current, previous: s.previous, daily: s.daily, breakdown: s.breakdown, account: s.account, tag: "demo"}));
   toast("Informe de ejemplo generado (datos ficticios)");
 }));
 $("#btnFetch").addEventListener("click", e => busy(e.currentTarget, async () => {
@@ -266,6 +282,54 @@ async function loadReports() {
     <td>${r.decisions ? Object.entries(r.decisions).map(([d, n]) => esc(d) + " " + n).join(" · ") : ""}</td>
     <td><a href="${esc(r.url)}" target="_blank" rel="noopener">Abrir</a>${r.md_url ? ` · <a href="${esc(r.md_url)}" target="_blank" rel="noopener">MD</a>` : ""}</td></tr>`).join("")}</tbody></table>`;
   $("#reportsList").classList.remove("muted");
+}
+
+/* ---------------- métricas avanzadas ---------------- */
+async function loadAdvancedList() {
+  const {reports} = await api("/api/reports");
+  const sel = $("#advSelect"); const prev = sel.value;
+  if (!reports.length) {
+    sel.innerHTML = '<option value="">Sin informes: genera uno en el Panel</option>';
+    $("#advHighlights").innerHTML = '<div class="msg info">Genera un informe en la pestaña Panel (o prueba con datos de ejemplo) para ver las métricas avanzadas.</div>';
+    $("#advFrame").classList.add("hidden"); return;
+  }
+  sel.innerHTML = reports.map(r => `<option value="${esc(r.name)}">${esc((r.created || "").replace("T", " "))} · ${esc(r.account || "—")}${r.period ? " · " + esc(r.period.since + " → " + r.period.until) : ""}</option>`).join("");
+  if (prev && reports.some(r => r.name === prev)) sel.value = prev;
+  await loadAdvanced(sel.value);
+}
+$("#advSelect").addEventListener("change", e => loadAdvanced(e.target.value).catch(err => toast(err.message, 6000)));
+async function loadAdvanced(name) {
+  if (!name) return;
+  const a = await api("/api/analysis/" + encodeURIComponent(name));
+  const adv = a.advanced, cur = (a.account && a.account.currency) || "";
+  $("#advOpen").href = a.html_url;
+  if (!adv) {
+    $("#advHighlights").innerHTML = '<div class="msg warning">Este informe se generó con una versión anterior sin métricas avanzadas. Vuelve a generarlo.</div>';
+    $("#advFrame").classList.add("hidden"); return;
+  }
+  const eco = adv.economics || {}, pac = adv.pacing || {}, el = adv.elasticity || {}, f = adv.funnel || {};
+  const winners = ((adv.confidence || {}).rows || []).filter(r => r.verdict === "Significativamente mejor").map(r => r.name);
+  const losers = ((adv.confidence || {}).rows || []).filter(r => r.verdict === "Significativamente peor").map(r => r.name);
+  const card = (k, v, sub = "") => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="k">${sub}</div>` : ""}</div>`;
+  const msgs = [];
+  if (eco.profitable === false) msgs.push(`<div class="msg critical">La cuenta pierde dinero: contribución ${money(eco.contribution, cur)} (POAS ${nf(eco.poas)}).</div>`);
+  if (f.worst_step) msgs.push(`<div class="msg warning">Paso débil del embudo: <b>${esc(f.worst_step)}</b> (${nf(f.worst_gap_pct, 0)} % vs. benchmark).</div>`);
+  if (el.available) msgs.push(`<div class="msg info">Escalado: ${esc(el.interpretation)}</div>`);
+  if (winners.length) msgs.push(`<div class="msg ok">Ganador(es) con significancia estadística: ${winners.map(esc).join(", ")}.</div>`);
+  if (losers.length) msgs.push(`<div class="msg warning">Peores con significancia: ${losers.map(esc).join(", ")}.</div>`);
+  if (!eco.gross_margin) msgs.push('<div class="msg info">Añade <code>gross_margin</code> en Configuración para ver beneficio y POAS.</div>');
+  $("#advHighlights").innerHTML = `<div class="card"><h2>Lo más importante · ${esc(a.period.since)} → ${esc(a.period.until)}</h2><div class="kpis">
+    ${card("POAS", eco.poas == null ? "—" : nf(eco.poas) + "×", eco.poas == null ? "" : (eco.poas >= 1 ? "rentable" : "en pérdidas"))}
+    ${card("Contribución", money(eco.contribution, cur), "tras inversión")}
+    ${card("ROAS equilibrio", eco.breakeven_roas == null ? "—" : nf(eco.breakeven_roas) + "×", "ROAS actual " + (eco.roas == null ? "—" : nf(eco.roas) + "×"))}
+    ${card("Proyección mes", money(pac.month_spend, cur), pac.month_conversions == null ? "" : nf(pac.month_conversions, 0) + " conversiones")}
+    ${card("Sobrecoste vs. CPA obj.", money(eco.excess_cost_over_target, cur))}
+    ${card("+10 % gasto →", el.available ? `${nf(el.cpa_change_per_10pct_spend_pct, 1)} % CPA` : "—", el.available ? "elasticidad " + nf(el.elasticity) : `${el.days || 0} días`)}
+  </div>${msgs.join("")}</div>`;
+  const fr = $("#advFrame"); fr.classList.remove("hidden");
+  // Desplaza solo dentro del iframe (un #ancla desplazaría también la página y ocultaría el resumen)
+  fr.onload = () => { try { const el = fr.contentDocument.getElementById("advanced"); if (el) fr.contentWindow.scrollTo(0, el.offsetTop - 8); } catch {} };
+  fr.src = a.html_url;
 }
 
 /* ---------------- planner ---------------- */
@@ -404,7 +468,7 @@ $("#btnSaveAcc").addEventListener("click", e => busy(e.currentTarget, async () =
 (async () => {
   try { const d = localStorage.getItem("mcc_spec"); if (d) $("#specText").value = d; } catch {}
   let v = "panel"; try { v = localStorage.getItem("mcc_view") || "panel"; } catch {}
-  show(["panel", "planner", "campaign", "settings"].includes(v) ? v : "panel");
+  show(["panel", "advanced", "planner", "campaign", "settings"].includes(v) ? v : "panel");
   try { await loadStatus(); await loadReports(); } catch (e) { toast(e.message, 6000); }
 })();
 </script>

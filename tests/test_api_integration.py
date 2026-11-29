@@ -32,6 +32,11 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(cm.exception.code, 190)
             self.assertNotIn("WRONG_SECRET", str(cm.exception))
 
+    def test_breakdowns_param_validated(self):
+        c = MetaAdsClient(access_token="x", dry_run=True)
+        with self.assertRaises(MetaAPIError):
+            c.insights("act_1", "2026-01-01", "2026-01-02", breakdowns="age;DROP")
+
     def test_invalid_inputs(self):
         with self.assertRaises(MetaAPIError):
             MetaAdsClient(access_token="x", api_version="24")
@@ -71,16 +76,21 @@ class FetchTests(unittest.TestCase):
     def test_fetch_and_report_end_to_end(self):
         with FakeGraph() as g, tempfile.TemporaryDirectory() as d:
             paths = fetch(client(g), "act_1", dt.date(2026, 11, 22), dt.date(2026, 11, 28), compare=True, daily=True,
-                          with_status=True, out_dir=Path(d))
-            self.assertEqual(set(paths), {"current", "previous", "daily"})
+                          with_status=True, out_dir=Path(d), breakdowns=True)
+            self.assertEqual(set(paths), {"current", "previous", "daily", "breakdown"})
+            self.assertTrue(any("breakdowns=publisher_platform%2Cplatform_position" in u for u in g.gets))
+            self.assertTrue(any("breakdowns=age%2Cgender" in u for u in g.gets))
             cur = json.loads(Path(paths["current"]).read_text())
             self.assertTrue(all(r["effective_status"] == "ACTIVE" for r in cur))
             prev_get = [u for u in g.gets if "2026-11-15" in u and "2026-11-21" in u]
             self.assertTrue(prev_get, "el periodo anterior debe ser los 7 días previos")
             res = build_report(cur, json.loads(Path(paths["previous"]).read_text()),
                                {"currency": "EUR", "kpi": {"type": "CPA", "target_cpa": 60}}, d,
-                               json.loads(Path(paths["daily"]).read_text()))
+                               json.loads(Path(paths["daily"]).read_text()),
+                               breakdown=json.loads(Path(paths["breakdown"]).read_text()))
             self.assertTrue(Path(res["paths"]["html"]).exists())
+            dims = {b["dimension"] for b in res["analysis"]["advanced"]["breakdowns"]}
+            self.assertEqual(dims, {"publisher_platform", "platform_position", "age", "gender"})
             self.assertEqual(len(res["analysis"]["daily"]), 7)
 
 

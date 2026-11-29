@@ -130,6 +130,20 @@ class App:
         files = sorted(self.reports_dir.glob("command-center_*.html"), key=lambda p: p.stat().st_mtime, reverse=True)
         return {"reports": [self._report_entry(p) for p in files[:100]]}
 
+    def get_analysis(self, name: str) -> dict[str, Any]:
+        """Devuelve el JSON de análisis asociado a un informe (command-center_X.html o analysis_X.json)."""
+        stem = re.sub(r"^(command-center_|analysis_|resumen_)", "", name)
+        stem = re.sub(r"\.(html|json|md)$", "", stem)
+        if not re.fullmatch(r"[A-Za-z0-9_\-]+", stem):
+            raise ApiError("Nombre de informe no válido", 404)
+        f = self.reports_dir / f"analysis_{stem}.json"
+        if not f.is_file():
+            raise ApiError("Informe no encontrado", 404)
+        a = json.loads(f.read_text(encoding="utf-8"))
+        return {"name": name, "html_url": f"/reports/command-center_{stem}.html", "account": a.get("account"),
+                "period": a.get("period"), "kpis": a.get("kpis"), "advanced": a.get("advanced"),
+                "reference_cpa": a.get("reference_cpa")}
+
     def get_account(self) -> dict[str, Any]:
         if self.account_path.exists():
             return {"exists": True, "account": json.loads(self.account_path.read_text(encoding="utf-8"))}
@@ -140,6 +154,7 @@ class App:
         return {"current": (d / "insights_current.json").read_text(encoding="utf-8"),
                 "previous": (d / "insights_previous.json").read_text(encoding="utf-8"),
                 "daily": (d / "insights_daily.json").read_text(encoding="utf-8"),
+                "breakdown": (d / "insights_breakdown.json").read_text(encoding="utf-8"),
                 "account": json.loads((d / "account_sample.json").read_text(encoding="utf-8")),
                 "spec": json.loads((config.ROOT / "templates" / "ejemplo-campaign-spec.json").read_text(encoding="utf-8"))}
 
@@ -150,8 +165,10 @@ class App:
         cur = self._rows(body.get("current"), event, "periodo actual", required=True)
         prev = self._rows(body.get("previous"), event, "periodo anterior")
         daily = self._rows(body.get("daily"), event, "serie diaria")
+        breakdown = self._rows(body.get("breakdown"), event, "desglose")
         try:
-            res = build_report(cur or [], prev, acc, self.reports_dir, daily, tag=str(body.get("tag", "")))
+            res = build_report(cur or [], prev, acc, self.reports_dir, daily, tag=str(body.get("tag", "")),
+                               breakdown=breakdown)
         except (ValueError, RulesError) as e:
             raise ApiError(str(e)) from None
         a = res["analysis"]
@@ -170,12 +187,12 @@ class App:
             since, until = resolve_period(last, None, None)
             client = self.client_factory(dry_run=False)
             paths = do_fetch(client, account_id, since, until, level="ad", compare=True, daily=True,
-                             with_status=True, out_dir=config.RAW_DIR)
+                             with_status=True, out_dir=config.RAW_DIR, breakdowns=True)
         except (ValueError, MetaAPIError) as e:
             raise ApiError(f"Meta API: {e}", 502) from None
         load = lambda k: json.loads(Path(paths[k]).read_text(encoding="utf-8")) if k in paths else None  # noqa: E731
         return self.report({"current": load("current"), "previous": load("previous"), "daily": load("daily"),
-                            "tag": account_id})
+                            "breakdown": load("breakdown"), "tag": account_id})
 
     def plan(self, body: dict[str, Any]) -> dict[str, Any]:
         acc = self.account()
@@ -295,6 +312,8 @@ def make_handler(app: App, allowed_hosts: set[str]):
                                                    "frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"})
                 if path in routes_get:
                     return self._json(200, routes_get[path]())
+                if path.startswith("/api/analysis/"):
+                    return self._json(200, app.get_analysis(unquote(path[len("/api/analysis/"):])))
                 if path.startswith("/reports/"):
                     name = unquote(path[len("/reports/"):])
                     if not SAFE_NAME.match(name):

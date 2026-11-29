@@ -12,6 +12,7 @@ Vía MCP, para periodo actual **y** anterior:
 - Insights nivel `ad` (incluye campaign/adset ids y nombres) con los campos de `.claude/agents/meta-analyst.md`.
 - Insights nivel cuenta con `time_increment=1` (serie diaria).
 - Estado (`effective_status`) de campañas, ad sets y anuncios; marca *Learning / Learning limited*.
+- Insights nivel cuenta con `breakdowns=publisher_platform,platform_position` y `breakdowns=age,gender` (métricas avanzadas).
 Guarda en `data/raw/`. Fallback: `python3 scripts/metaads.py fetch --account act_XXX --last 7 --compare --with-status --daily`.
 Sin MCP ni token: pide al usuario un export CSV de Ads Manager (nivel anuncio, periodo actual y anterior); `report` lo lee directamente.
 
@@ -28,7 +29,10 @@ Lee `reports/analysis_<fecha>.json` (decisiones por objeto según `config/decisi
 3. **Concentración:** ¿qué % del gasto se lleva el top 3 de anuncios? ¿El algoritmo encontró ganador?
 4. **Fatiga:** anuncios con ≥ 2 señales; estima días de vida restante.
 5. **Estructura:** ad sets en aprendizaje limitado, solapamiento, exceso de fragmentación.
-6. **Tracking:** caídas bruscas de conversiones sin caída de clics → revisar píxel/CAPI.
+6. **Métricas avanzadas** (`analysis_<fecha>.json → advanced`): POAS y contribución, paso débil del embudo, ganadores con significancia
+   estadística (no declares ganador «no concluyente»), elasticidad (¿hay margen para escalar?), ángulos/formatos ganadores,
+   ubicaciones y demografías con CPA peor.
+7. **Tracking:** caídas bruscas de conversiones sin caída de clics → revisar píxel/CAPI.
 
 ## 5. Entregable (formato)
 ```

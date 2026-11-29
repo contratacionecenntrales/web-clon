@@ -157,7 +157,7 @@ class MetaAdsClient:
         return self.get_all("me/adaccounts", fields="id,name,currency,timezone_name,account_status", limit=100)
 
     def insights(self, account_id: str, since: str, until: str, level: str = "ad",
-                 time_increment: int | str | None = None) -> list[dict[str, Any]]:
+                 time_increment: int | str | None = None, breakdowns: str | None = None) -> list[dict[str, Any]]:
         if not re.fullmatch(r"act_\d+", account_id):
             raise MetaAPIError(f"account_id no válido: {account_id!r} (formato act_123)")
         params: dict[str, Any] = {
@@ -166,6 +166,10 @@ class MetaAdsClient:
         }
         if time_increment:
             params["time_increment"] = time_increment
+        if breakdowns:
+            if not re.fullmatch(r"[a-z_]+(,[a-z_]+)*", breakdowns):
+                raise MetaAPIError(f"breakdowns no válido: {breakdowns!r}")
+            params["breakdowns"] = breakdowns
         rows = self.get_all(f"{account_id}/insights", **params)
         for r in rows:
             r["level"] = level
