@@ -9,3 +9,4 @@ reports/*.json
 __pycache__/
 *.pyc
 .venv/
+dist/

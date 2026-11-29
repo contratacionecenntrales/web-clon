@@ -1,6 +1,7 @@
 # Arquitectura técnica
 
 ```
+integration/                   capa para orquestadores externos (Jarvis): tools.json, jarvis_adapter.py, SYSTEM_PROMPT.md
 scripts/
 ├── metaads.py                 CLI unificada (serve · doctor · demo · report · fetch · plan · validate · create · sample)
 ├── command_center.py          ┐
@@ -58,4 +59,5 @@ Brief ─► planner ─► spec (PAUSED, copies PENDIENTE) ─► agente creati
 | `test_hook.py` | deny/ask/allow del guardarraíl para MCP y Bash |
 | `test_api_integration.py` | HTTP real contra `tests/fake_graph.py`: paginación, rate limit, errores, creación PAUSED, fallo parcial, verificación |
 | `test_webapp.py` | API de la app: CSRF, Host, path traversal, informes, CSV, plan, validar, crear con frase, cuenta |
+| `test_integration_adapter.py` | capa Jarvis: esquemas ↔ implementación, errores sin excepciones, análisis, creación solo con aprobación de la plataforma |
 | `test_cli.py` | CLI como la usa una persona (subprocess), incluido `serve` |

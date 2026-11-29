@@ -52,6 +52,11 @@ Ejemplo de `brief.json` para `plan`:
 4. **Hook** — Claude Code no puede llamar al MCP con `ACTIVE` ni publicar; cambios de presupuesto piden confirmación.
 5. **App** — creación real solo con la frase `CREAR EN PAUSA`; CSRF, solo localhost.
 
+## Integrar en otra plataforma (Jarvis, orquestadores con la API de Claude)
+Ver **`INTEGRACION_JARVIS.md`**: herramientas listas para *tool use* (`integration/tools.json` +
+`integration/jarvis_adapter.py`), system prompt de la agencia (`integration/SYSTEM_PROMPT.md`) y contrato de seguridad
+(la creación real solo con aprobación humana gestionada por la plataforma).
+
 ## Documentación
 `docs/setup-meta-mcp.md` (conectar el MCP) · `docs/app-web.md` · `docs/arquitectura.md` ·
 `docs/fallback-marketing-api.md` · `docs/metricas.md`
