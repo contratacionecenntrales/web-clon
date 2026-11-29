@@ -1,0 +1,17 @@
+{
+  "account_name": "Cuenta DEMO (datos ficticios)",
+  "ad_account_id": "act_000000000",
+  "currency": "EUR",
+  "conversion_event": "purchase",
+  "kpi": {
+    "type": "CPA",
+    "target_cpa": 22.0,
+    "target_roas": 2.8,
+    "breakeven_roas": 1.7
+  },
+  "budget": {
+    "max_daily_account": 400,
+    "max_daily_per_adset": 150
+  },
+  "decision_rules_overrides": {}
+}

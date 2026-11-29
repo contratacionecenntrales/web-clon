@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "enabledMcpjsonServers": [
+    "meta-ads"
+  ],
+  "permissions": {
+    "allow": [
+      "Bash(python3 scripts/command_center.py:*)",
+      "Bash(python3 scripts/validate_campaign_spec.py:*)",
+      "Bash(python3 scripts/fetch_insights.py:*)",
+      "Bash(python3 -m unittest:*)"
+    ],
+    "ask": [
+      "Bash(python3 scripts/create_from_spec.py:*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__meta-ads__.*|mcp__meta_ads__.*|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_meta_spend.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
