@@ -124,6 +124,26 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(self.approvals, [])
         self.assertEqual(self.g.posts, [])
 
+    def test_offer_lab_and_autopilot(self):
+        offer = json.loads((ROOT / "templates" / "oferta-hormozi.json").read_text())
+        r = self.tools().call("meta_ads_offer_lab", {"offer": offer, "hooks": 5})
+        self.assertTrue(r["ok"] and len(r["hooks"]) == 5 and r["grand_slam_score"] > 0)
+        self.assertFalse(self.tools().call("meta_ads_offer_lab", {})["ok"])
+        acc = dict(ACC, ad_account_id="act_1", offer=offer,
+                   autopilot={"enabled": True, "auto_pause": True, "auto_create_iterations": False,
+                              "max_data_age_days": 400})
+        t = MetaAdsTools(account=acc, reports_dir=self.tmp.name, client_factory=self.factory)
+        cur = json.loads((S / "insights_current.json").read_text())
+        sim = t.call("meta_ads_autopilot", {"current": cur})
+        self.assertTrue(sim["ok"], sim)
+        self.assertFalse(sim["executed"])
+        self.assertEqual(self.g.posts, [])
+        auto = [x for x in sim["actions"] if x["mode"] == "AUTO"]
+        self.assertTrue(auto and all(x["type"] == "PAUSE" for x in auto))
+        real = t.call("meta_ads_autopilot", {"current": cur, "execute": True})
+        self.assertTrue(real["executed"])
+        self.assertTrue(self.g.posts and all(p["params"] == {"status": "PAUSED"} for p in self.g.posts))
+
     def test_fetch_and_analyze(self):
         r = self.tools().call("meta_ads_fetch_and_analyze", {"last_days": 7, "raw_dir": self.tmp.name})
         self.assertTrue(r["ok"], r)

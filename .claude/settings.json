@@ -14,11 +14,13 @@
       "Bash(python3 scripts/metaads.py report:*)",
       "Bash(python3 scripts/metaads.py fetch:*)",
       "Bash(python3 scripts/metaads.py validate:*)",
-      "Bash(python3 scripts/metaads.py plan:*)"
+      "Bash(python3 scripts/metaads.py plan:*)",
+      "Bash(python3 scripts/metaads.py offer:*)"
     ],
     "ask": [
       "Bash(python3 scripts/create_from_spec.py:*)",
-      "Bash(python3 scripts/metaads.py create:*)"
+      "Bash(python3 scripts/metaads.py create:*)",
+      "Bash(python3 scripts/metaads.py autopilot:*)"
     ],
     "deny": [
       "Read(./.env)",

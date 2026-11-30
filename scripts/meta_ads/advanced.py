@@ -315,6 +315,47 @@ def breakdowns(rows: list[Row], ref_cpa: float | None) -> list[dict[str, Any]]:
     return out
 
 
+# ------------------------------------------------------------------------------------------------ calidad de leads
+def lead_quality(items: list[dict], crm: list[dict] | None, target_cpa: float | None) -> dict[str, Any] | None:
+    """Cruza leads de Meta con resultados del CRM (cualificados, ventas, ingresos) por anuncio.
+
+    Un lead barato que no se cualifica es caro: se mide coste por lead cualificado (CPQL), tasa de calidad,
+    coste por venta y ROAS real del CRM. Señala anuncios con leads baratos pero de baja calidad.
+    """
+    if not crm:
+        return None
+    by_id = {str(c["ad_id"]): c for c in crm if c.get("ad_id")}
+    by_name = {str(c["ad_name"]).strip().lower(): c for c in crm if c.get("ad_name")}
+    rows, matched = [], 0
+    tq = ts = trev = tleads = tspend = 0.0
+    for i in items:
+        c = by_id.get(str(i.get("id"))) or by_name.get(str(i.get("name", "")).strip().lower())
+        if c:
+            matched += 1
+        q, sales, rev = (c or {}).get("qualified", 0.0), (c or {}).get("sales", 0.0), (c or {}).get("revenue", 0.0)
+        leads = i["conversions"]
+        tq, ts, trev, tleads, tspend = tq + q, ts + sales, trev + rev, tleads + leads, tspend + i["spend"]
+        rows.append({"name": i["name"], "leads": leads, "qualified": q, "sales": sales, "revenue": rev, "spend": i["spend"],
+                     "cpl": i["spend"] / leads if leads else None, "cpql": i["spend"] / q if q else None,
+                     "cost_per_sale": i["spend"] / sales if sales else None,
+                     "quality_rate_pct": q / leads * 100 if leads else None,
+                     "crm_roas": rev / i["spend"] if i["spend"] and rev else None, "matched": bool(c)})
+    avg_q = tq / tleads * 100 if tleads else None
+    flags = []
+    for r in rows:
+        if r["matched"] and r["leads"] >= 10 and avg_q and r["quality_rate_pct"] is not None \
+                and r["quality_rate_pct"] < avg_q * 0.5:
+            flags.append({"name": r["name"], "text": f"Leads baratos pero malos: calidad {r['quality_rate_pct']:.0f} % "
+                                                     f"vs. media {avg_q:.0f} %. Endurece el formulario (preguntas de "
+                                                     "cualificación, intención alta) o cambia el ángulo."})
+    rows.sort(key=lambda r: (r["cpql"] is None, r["cpql"] or 0))
+    return {"matched_ads": matched, "total_ads": len(items), "leads": tleads, "qualified": tq, "sales": ts,
+            "revenue": trev, "cpql": tspend / tq if tq else None, "cost_per_sale": tspend / ts if ts else None,
+            "quality_rate_pct": avg_q, "lead_to_sale_pct": ts / tleads * 100 if tleads else None,
+            "crm_roas": trev / tspend if tspend and trev else None, "rows": rows, "flags": flags,
+            "target_cpl": target_cpa}
+
+
 # ------------------------------------------------------------------------------------------------ orquestación
 def resolve_margin(account: dict) -> float | None:
     """Margen bruto desde account.gross_margin, account.kpi.gross_margin o 1 / kpi.breakeven_roas."""
@@ -336,7 +377,7 @@ def resolve_margin(account: dict) -> float | None:
 
 def build_advanced(cur_rows_raw: list[Row], items: list[dict], tot: Row, tot_prev: Row | None, daily: list[dict],
                    period: dict, account: dict, rules: dict, ref_cpa: float | None,
-                   breakdown_rows: list[Row] | None = None) -> dict[str, Any]:
+                   breakdown_rows: list[Row] | None = None, crm: list[dict] | None = None) -> dict[str, Any]:
     bench = {**DEFAULT_BENCH, **{k: v for k, v in (rules.get("benchmarks") or {}).items() if not k.startswith("_")}}
     event = account.get("conversion_event") or "purchase"
     margin = resolve_margin(account)
@@ -354,5 +395,6 @@ def build_advanced(cur_rows_raw: list[Row], items: list[dict], tot: Row, tot_pre
         "elasticity": elasticity(daily, bench),
         "video": video_retention(tot),
         "breakdowns": breakdowns(breakdown_rows or [r for r in cur_rows_raw if r.extra], ref_cpa),
+        "lead_quality": lead_quality(items, crm, target_cpa),
         "benchmarks": bench,
     }

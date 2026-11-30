@@ -186,3 +186,55 @@ def load_rows_any(text: str, conversion_event: str = "purchase") -> list[dict[st
             raise ValueError("El JSON debe ser una lista de filas de insights o {\"data\": [...]}")
         return data
     return read_csv_text(stripped, conversion_event)
+
+
+CRM_COLUMNS = {
+    "ad_id": ["ad id", "id del anuncio", "ad_id"],
+    "ad_name": ["ad name", "nombre del anuncio", "anuncio", "utm content", "utm_content", "ad"],
+    "qualified": ["qualified", "qualified leads", "cualificados", "leads cualificados", "mql", "sql"],
+    "sales": ["sales", "ventas", "clientes", "won", "cerrados", "deals won"],
+    "revenue": ["revenue", "ingresos", "facturacion", "importe", "valor"],
+}
+
+
+def load_crm_any(text: str) -> list[dict[str, Any]]:
+    """Resultados del CRM por anuncio: JSON [{ad_name|ad_id, qualified, sales, revenue}] o CSV con esas columnas
+    (español/inglés). Une con Meta por ad_id o por nombre del anuncio (utm_content = {{ad.name}})."""
+    import json
+    t = text.lstrip("\ufeff").strip()
+    if not t:
+        raise ValueError("CRM vacío")
+    if t[0] in "[{":
+        data = json.loads(t)
+        data = data.get("data", data) if isinstance(data, dict) else data
+        if not isinstance(data, list) or not all(isinstance(x, dict) for x in data):
+            raise ValueError("CRM JSON debe ser una lista de objetos")
+        rows = data
+    else:
+        try:
+            dialect = csv.Sniffer().sniff(t[:4096], delimiters=",;\t")
+        except csv.Error:
+            dialect = csv.excel
+        reader = csv.DictReader(io.StringIO(t), dialect=dialect)
+        norm = {h: _key(h) for h in reader.fieldnames or []}
+        cols = {f: next((h for h, k in norm.items() if k in cands), None) for f, cands in CRM_COLUMNS.items()}
+        if not (cols["ad_id"] or cols["ad_name"]):
+            raise ValueError("CRM: falta columna de anuncio (ad_name/anuncio/utm_content o ad_id)")
+        dec = "," if dialect.delimiter == ";" else "."
+        rows = []
+        for raw in reader:
+            r = {f: (raw.get(c) or "").strip() for f, c in cols.items() if c}
+            for f in ("qualified", "sales", "revenue"):
+                if f in r:
+                    r[f] = parse_number(r[f], dec)
+            rows.append(r)
+    out = []
+    for r in rows:
+        key_id, key_name = str(r.get("ad_id") or "").strip(), str(r.get("ad_name") or "").strip()
+        if not (key_id or key_name):
+            continue
+        out.append({"ad_id": key_id, "ad_name": key_name,
+                    **{f: float(r.get(f) or 0) for f in ("qualified", "sales", "revenue")}})
+    if not out:
+        raise ValueError("CRM sin filas válidas")
+    return out

@@ -107,6 +107,15 @@ class FakeGraph:
                     return self._json(200, res)
                 if len(parts) == 2 and parts[1] in ("ads", "adsets", "campaigns"):
                     return self._json(200, {"data": [{"id": f"a{i}", "effective_status": "ACTIVE"} for i in range(5)]})
+                if len(parts) == 1 and parts[0] not in fake.objects and parts[0].startswith("a") \
+                        and "creative" in q.get("fields", ""):
+                    i = parts[0][1:]
+                    return self._json(200, {"id": parts[0], "name": f"AD_{i}", "adset_id": f"s{int(i or 0) % 2}",
+                                            "creative": {"id": f"cr{i}", "url_tags": "utm_source=meta",
+                                                         "object_story_spec": {"page_id": "111", "video_data": {
+                                                             "video_id": f"v{i}", "message": "viejo", "title": "viejo",
+                                                             "call_to_action": {"type": "SIGN_UP",
+                                                                                "value": {"lead_gen_form_id": "555"}}}}}})
                 if len(parts) == 1 and parts[0] in fake.objects:
                     o = fake.objects[parts[0]]
                     st = fake.override_status or o.get("status", "PAUSED")

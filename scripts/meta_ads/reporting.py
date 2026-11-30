@@ -31,9 +31,9 @@ def read_rows(path: str | Path | None, conversion_event: str = "purchase") -> li
 
 def build_report(current: list[dict], previous: list[dict] | None, account: dict[str, Any],
                  out_dir: str | Path, daily: list[dict] | None = None, rules_path: str | None = None,
-                 tag: str = "", breakdown: list[dict] | None = None) -> dict[str, Any]:
+                 tag: str = "", breakdown: list[dict] | None = None, crm: list[dict] | None = None) -> dict[str, Any]:
     rules = load_rules(rules_path, account.get("decision_rules_overrides"))
-    a = analyze(current, previous, account, rules, daily, breakdown)
+    a = analyze(current, previous, account, rules, daily, breakdown, crm)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     now = dt.datetime.now()

@@ -209,6 +209,28 @@ def _concentration(c: dict, cur: str) -> str:
             f'<p class="note">Muy concentrado = riesgo si el ganador se fatiga: ten iteraciones listas.</p></div>')
 
 
+def _lead_quality(q: dict | None, cur: str) -> str:
+    if not q:
+        return ('<div class="panel"><h3>Calidad de leads (CRM)</h3><p class="note">Sin datos del CRM. Pasa un CSV '
+                '<code>anuncio, cualificados, ventas, ingresos</code> con <code>--crm</code> para medir coste por lead '
+                'cualificado, coste por venta y ROAS real.</p></div>')
+    items = [("Leads", fmt(q["leads"], "int")), ("Cualificados", fmt(q["qualified"], "int")),
+             ("Tasa de calidad", fmt(q["quality_rate_pct"], "pct")), ("Coste por lead cualificado", fmt(q["cpql"], "money", cur)),
+             ("Ventas", fmt(q["sales"], "int")), ("Coste por venta", fmt(q["cost_per_sale"], "money", cur)),
+             ("Lead → venta", fmt(q["lead_to_sale_pct"], "pct")), ("ROAS real (CRM)", fmt(q["crm_roas"], "x"))]
+    flagged = {f["name"] for f in q["flags"]}
+    rows = "".join(
+        f'<tr><td class="l">{_e(r["name"])}{" " + _tag("bad", "leads malos", "▼") if r["name"] in flagged else ""}</td>'
+        f'<td>{fmt(r["leads"], "int")}</td><td>{fmt(r["cpl"], "money", cur)}</td><td>{fmt(r["qualified"], "int")}</td>'
+        f'<td>{fmt(r["quality_rate_pct"], "pct")}</td><td>{fmt(r["cpql"], "money", cur)}</td><td>{fmt(r["sales"], "int")}</td>'
+        f'<td>{fmt(r["cost_per_sale"], "money", cur)}</td><td>{fmt(r["crm_roas"], "x")}</td></tr>' for r in q["rows"])
+    return (f'<div class="panel wide"><h3>Calidad de leads (CRM)</h3><p class="sub">{q["matched_ads"]} de {q["total_ads"]} '
+            f'anuncios cruzados con el CRM · ordenado por coste por lead cualificado (lo que de verdad importa)</p>'
+            f'{_kv(items)}<div class="scroll"><table class="mini"><thead><tr><th class="l">Anuncio</th><th>Leads</th>'
+            f'<th>CPL</th><th>Cualif.</th><th>Calidad</th><th>CPQL</th><th>Ventas</th><th>Coste/venta</th><th>ROAS CRM</th>'
+            f'</tr></thead><tbody>{rows}</tbody></table></div></div>')
+
+
 def render_advanced(adv: dict[str, Any] | None, cur: str) -> str:
     if not adv:
         return ""
@@ -217,6 +239,7 @@ def render_advanced(adv: dict[str, Any] | None, cur: str) -> str:
         _economics(adv["economics"], adv.get("pacing"), cur),
         _concentration(adv["concentration"], cur),
         _funnel(adv["funnel"], cur),
+        _lead_quality(adv.get("lead_quality"), cur),
         _dim_table("Rendimiento por ángulo", "Leído de la nomenclatura del anuncio (DOLOR, PRUEBA_SOCIAL…)", cr.get("angle", []), cur),
         _dim_table("Rendimiento por formato", "VID / IMG / CAR / UGC en el nombre del anuncio", cr.get("format", []), cur),
         _dim_table("Rendimiento por hook", "H1, H2… en el nombre del anuncio", cr.get("hook", []), cur),

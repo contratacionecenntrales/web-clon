@@ -156,6 +156,19 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
             po = a.get("promoted_object") if isinstance(a.get("promoted_object"), dict) else {}
             if not (po.get("pixel_id") and po.get("custom_event_type")):
                 r.errors.append(f"Ad set '{a.get('name')}': falta promoted_object.pixel_id/custom_event_type")
+        if goal in {"LEAD_GENERATION", "QUALITY_LEAD"}:
+            po = a.get("promoted_object") if isinstance(a.get("promoted_object"), dict) else {}
+            if not str(po.get("page_id") or spec.get("page_id") or "").strip():
+                r.errors.append(f"Ad set '{a.get('name')}': formulario instantáneo requiere promoted_object.page_id")
+            if a.get("destination_type") not in (None, "ON_AD", "LEAD_FROM_MESSENGER", "LEAD_FROM_IG_DIRECT"):
+                r.warnings.append(f"Ad set '{a.get('name')}': destination_type {a.get('destination_type')} inusual para formulario")
+            for ad in ads:
+                if str(ad.get("adset_key")) == str(a.get("key")):
+                    cr = next((c for c in creatives if str(c.get("key")) == str(ad.get("creative_key"))), None)
+                    fid = str((cr or {}).get("lead_gen_form_id") or "")
+                    if cr is not None and not re.fullmatch(r"\d{5,}", fid):
+                        r.errors.append(f"Anuncio '{ad.get('name')}': falta lead_gen_form_id válido (ID numérico del "
+                                        "formulario instantáneo)")
         if objective == "OUTCOME_SALES" and goal in {"LINK_CLICKS", "LANDING_PAGE_VIEWS", "IMPRESSIONS", "REACH"}:
             r.warnings.append(f"Ad set '{a.get('name')}': campaña de ventas optimizando a {goal} (señal débil)")
         if not cbo and target_cpa and _f(a.get("daily_budget")) < target_cpa:

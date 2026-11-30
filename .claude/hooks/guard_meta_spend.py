@@ -117,7 +117,7 @@ def classify(tool_name: str, tool_input: Any) -> tuple[str, str]:
 
 def classify_bash(command: str) -> tuple[str, str]:
     cmd = command or ""
-    if re.search(r"(create_from_spec\.py|metaads\.py\s+create)\b", cmd) and "--execute" in cmd:
+    if re.search(r"(create_from_spec\.py|metaads\.py\s+(create|autopilot))\b", cmd) and "--execute" in cmd:
         return "ask", "Ejecución REAL de creación contra Marketing API (todo en PAUSED). Confirma con el usuario."
     http_call = re.search(r"\b(curl|wget|httpie|Invoke-WebRequest|Invoke-RestMethod)\b|urlopen\(|requests\.post\("
                           r"|\bfetch\(|HTTPConnection\(", cmd, re.I)

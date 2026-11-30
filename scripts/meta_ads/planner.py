@@ -12,6 +12,8 @@ import math
 import re
 from typing import Any
 
+from .hormozi import creatives_for, offer_audit
+
 EVENT_LADDER = {
     "sales": ["PURCHASE", "INITIATED_CHECKOUT", "ADD_TO_CART", "VIEW_CONTENT"],
     "leads": ["LEAD", "COMPLETE_REGISTRATION", "VIEW_CONTENT"],
@@ -90,7 +92,8 @@ def plan(brief: dict[str, Any], today: dt.date | None = None) -> dict[str, Any]:
         warnings.append(f"CPA objetivo {target_cpa} > CPA máximo rentable {cpa_max:.2f}: perderás dinero en cada venta")
 
     # ---------------- Evento de optimización (subir escalones si no hay volumen)
-    ladder = EVENT_LADDER[btype]
+    instant_form_mode = btype == "leads" and str(brief.get("lead_mode", "instant_form")) == "instant_form"
+    ladder = ["LEAD"] if instant_form_mode else EVENT_LADDER[btype]   # el formulario optimiza a lead en Meta
     weekly_budget = budget * 7
     chosen, est_weekly = ladder[0], weekly_budget / target_cpa
     for ev in ladder:
@@ -146,10 +149,19 @@ def plan(brief: dict[str, Any], today: dt.date | None = None) -> dict[str, Any]:
         "expected_weekly_events": round(weekly_budget / cpa_ev, 1),
         "daily_budget": budget, "monthly_budget_estimate": round(budget * 30.4, 2),
     }
+    if btype == "leads" and str(brief.get("lead_mode", "instant_form")) == "instant_form":
+        economics["lead_mode"] = "instant_form"
+        if not brief.get("lead_gen_form_id"):
+            warnings.append("Formulario instantáneo sin lead_gen_form_id: crea el formulario (ver "
+                            "templates/formulario-leads.md) y añade su ID; hasta entonces el spec queda BLOQUEADO.")
+        if not brief.get("page_id"):
+            warnings.append("Falta page_id: obligatorio para anuncios de formulario instantáneo.")
     specs = [_spec_for(brief, btype, c, economics, c["daily_budget"], today) for c in campaigns]
     if total > budget + 1e-9:  # no usar assert: se elimina con python -O
         raise PlanError(f"Error interno: el reparto ({total}) supera el presupuesto ({budget})")
+    offer = brief.get("offer") if isinstance(brief.get("offer"), dict) else None
     return {"mode": mode, "economics": economics, "campaigns": campaigns, "warnings": warnings, "specs": specs,
+            "offer_audit": offer_audit(offer) if offer else None,
             "next_steps": [
                 "Completar copies con el agente meta-creative (los campos PENDIENTE bloquean la validación)",
                 "Subir assets y rellenar image_hash/video_id",
@@ -174,6 +186,10 @@ def _spec_for(brief: dict, btype: str, camp: dict, eco: dict, approved_total: fl
         campaign["special_ad_category_country"] = [country]
     if camp["budget_type"] == "CAMPAIGN":
         campaign["daily_budget"] = camp["daily_budget"]
+    instant_form = btype == "leads" and str(brief.get("lead_mode", "instant_form")) == "instant_form"
+    form_id = str(brief.get("lead_gen_form_id") or "") or None
+    offer = brief.get("offer") if isinstance(brief.get("offer"), dict) and brief["offer"].get("dream_outcome") else None
+    concepts = [c for c in (brief.get("concepts") or []) if c in ANGLES]
     adsets, creatives, ads = [], [], []
     for i, a in enumerate(camp["adsets"]):
         key = f"as{i + 1}_{a['concept'].lower()}"
@@ -184,24 +200,44 @@ def _spec_for(brief: dict, btype: str, camp: dict, eco: dict, approved_total: fl
             "targeting": {"geo_locations": {"countries": [country]}, "age_min": 18,
                           "targeting_automation": {"advantage_audience": 1}},
         }
+        if instant_form:
+            adset["optimization_goal"] = "QUALITY_LEAD" if brief.get("crm_connected") else "LEAD_GENERATION"
+            adset["destination_type"] = "ON_AD"
+            adset["promoted_object"] = {"page_id": str(brief.get("page_id", ""))}
         if camp["budget_type"] == "ADSET":
             adset["daily_budget"] = a["daily_budget"]
             adset["bid_strategy"] = "LOWEST_COST_WITHOUT_CAP"
         adsets.append(adset)
         angle = a["concept"] if a["concept"] in ANGLES else ANGLES[i % len(ANGLES)]
+        if offer:
+            # Copies reales con la metodología de oferta (Hook → Retain → Reward); varios hooks por concepto
+            angles = [angle] if a["concept"] in ANGLES else (concepts or [angle])
+            per = max(1, math.ceil(a["ads"] / len(angles)))
+            gen = creatives_for(offer, angles, per, link, form_id or ("PENDIENTE" if instant_form else None),
+                                DEFAULT_CTA[btype], prefix=f"c{i + 1}_")[: a["ads"]]
+            for j, c in enumerate(gen):
+                c["key"] = f"c{i + 1}_{j + 1}"
+                creatives.append(c)
+                ads.append({"name": f"AD_{c['angle']}_H{j + 1}", "adset_key": key, "creative_key": c["key"], "status": "PAUSED"})
+            continue
         for j in range(a["ads"]):
             ck = f"c{i + 1}_{j + 1}"
-            creatives.append({
+            cr = {
                 "key": ck, "name": f"VID_{angle}_H{j + 1}_V1", "format": "VIDEO_REEL", "angle": angle,
                 "hook": "PENDIENTE", "primary_text": "PENDIENTE", "headline": "PENDIENTE", "description": "",
                 "cta": DEFAULT_CTA[btype], "link": link,
                 "url_tags": "utm_source=meta&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_content={{ad.name}}",
-            })
+            }
+            if instant_form:
+                cr["lead_gen_form_id"] = form_id or "PENDIENTE"
+            creatives.append(cr)
             ads.append({"name": f"AD_{angle}_H{j + 1}", "adset_key": key, "creative_key": ck, "status": "PAUSED"})
     return {
         "meta": {"brief_ref": brief.get("product", ""), "currency": brief.get("currency", "EUR"),
                  "approved_budget_daily": approved_total,
-                 "notes": f"Generado por planner ({camp['stage']}). Completar copies y assets."},
+                 "notes": f"Generado por planner ({camp['stage']}). "
+                          + ("Copies generados con la metodología de oferta: revisar y subir assets." if offer
+                             else "Completar copies y assets.")},
         "account_id": brief.get("account_id", "act_0"), "page_id": brief.get("page_id", ""),
         "instagram_actor_id": brief.get("instagram_actor_id", ""), "pixel_id": pixel,
         "kpi": {"type": "ROAS" if btype == "sales" and brief.get("kpi_type") == "ROAS" else "CPA",

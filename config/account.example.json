@@ -21,5 +21,29 @@
     "max_daily_per_adset": 100.0
   },
   "special_ad_categories": [],
-  "decision_rules_overrides": {}
+  "decision_rules_overrides": {},
+  "autopilot": {
+    "_doc": "Autopiloto diario. Apagado por defecto. auto_pause: pausar perdedores solo. auto_create_iterations: crear EN PAUSA nuevos copies sobre el asset de anuncios fatigados/ganadores. Nunca activa ni sube presupuesto.",
+    "enabled": false,
+    "auto_pause": false,
+    "auto_create_iterations": false,
+    "max_pauses_per_run": 3,
+    "max_iterations_per_run": 4,
+    "iterations_per_ad": 2,
+    "min_active_ads_per_adset": 1,
+    "max_data_age_days": 2,
+    "protect": [],
+    "pause_losing_test_adsets": true
+  },
+  "offer": {
+    "_doc": "Oferta para generar copies (ver templates/oferta-hormozi.json)",
+    "dream_outcome": "",
+    "avatar": "",
+    "timeframe": "",
+    "effort_removed": "",
+    "mechanism": "",
+    "proof": "",
+    "guarantee": "",
+    "lead_magnet": ""
+  }
 }

@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--compare", help="Insights del periodo anterior (mismo nivel)")
     ap.add_argument("--daily", help="Insights diarios de cuenta (time_increment=1), opcional")
     ap.add_argument("--breakdown", action="append", help="Insights con breakdowns (plataforma/ubicación, edad/sexo…); repetible")
+    ap.add_argument("--crm", help="Resultados del CRM por anuncio (CSV/JSON: anuncio, cualificados, ventas, ingresos)")
     ap.add_argument("--account", help=f"Config de cuenta (por defecto {ACCOUNT_PATH.relative_to(ACCOUNT_PATH.parents[1])} si existe)")
     ap.add_argument("--rules", help="Ruta alternativa a decision_rules.json")
     ap.add_argument("--out", default=str(REPORTS_DIR))
@@ -51,7 +52,11 @@ def main(argv: list[str] | None = None) -> int:
         previous = read_rows(args.compare, event)
         daily = read_rows(args.daily, event)
         breakdown = [r for path in (args.breakdown or []) for r in (read_rows(path, event) or [])] or None
-        res = build_report(current, previous, account, args.out, daily, args.rules, breakdown=breakdown)
+        crm = None
+        if args.crm:
+            from meta_ads.csv_import import load_crm_any
+            crm = load_crm_any(Path(args.crm).read_text(encoding="utf-8-sig"))
+        res = build_report(current, previous, account, args.out, daily, args.rules, breakdown=breakdown, crm=crm)
     except (ValueError, RulesError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2

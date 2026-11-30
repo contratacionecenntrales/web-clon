@@ -1,7 +1,7 @@
 # Integración en Jarvis — Agencia de Meta Ads con Claude
 
 > **Para el agente que construye la plataforma.** Este paquete es una agencia de performance de Meta Ads completa
-> y probada (120+ tests). Aquí tienes cómo incrustarla. Léelo entero antes de integrar: la sección
+> y probada (140+ tests). Aquí tienes cómo incrustarla. Léelo entero antes de integrar: la sección
 > **Contrato de seguridad** es obligatoria.
 
 ## 1. Qué es
@@ -13,6 +13,10 @@
 | Copies y ángulos creativos (lo hace el modelo con el system prompt) | ✅ | |
 | Auditoría de políticas, presupuesto y coherencia | ✅ | |
 | Dry-run de creación (no envía nada) | ✅ | |
+| Oferta y leads con los marcos públicos de Alex Hormozi (Ecuación de Valor, Grand Slam, imán de leads, hooks) | ✅ | |
+| Campañas de leads con formulario instantáneo + calidad de leads con datos del CRM | ✅ | |
+| **Autopiloto diario: pausar perdedores** (salvaguardas) | ✅ si `account.autopilot.auto_pause` | Activarlo es decisión humana |
+| **Autopiloto: crear en PAUSA nuevos hooks** sobre el asset ganador/fatigado | ✅ si `auto_create_iterations` | Activar los anuncios |
 | **Crear en Meta** (todo en PAUSED, verificado) | | ✅ aprobación en la UI de la plataforma |
 | **Activar campañas / subir presupuestos** | | ✅ una persona en Ads Manager (no existe herramienta para ello) |
 
@@ -30,7 +34,7 @@ scripts/metaads.py           ← CLI (doctor, serve, demo, report, fetch, plan, 
 .claude/                     ← agentes, comandos y hook para usarlo dentro de Claude Code
 config/                      ← decision_rules.json (umbrales y benchmarks) · account.example.json · env.example
 templates/ docs/ workflows/  ← plantillas de agencia, documentación y procedimientos
-tests/                       ← 120+ tests (incluye servidor simulado de la Graph API)
+tests/                       ← 140+ tests (incluye servidor simulado de la Graph API)
 data/sample/                 ← datos FICTICIOS para demo
 ```
 
@@ -60,11 +64,17 @@ Herramientas:
 |---|---|---|
 | `meta_ads_get_rules` | Reglas de oro y umbrales | No |
 | `meta_ads_doctor` | Estado: token, cuenta, aprobación configurada | No |
-| `meta_ads_plan` | Brief → economía + arquitectura + specs PAUSED (copies PENDIENTE) | No |
+| `meta_ads_offer_lab` | Oferta → Ecuación de Valor, Grand Slam, nombres, imanes de leads, hooks | No |
+| `meta_ads_plan` | Brief (+ `offer`, leads con formulario) → economía + arquitectura + specs PAUSED con copies | No |
 | `meta_ads_validate_spec` | Auditoría → APROBADO / CON CAMBIOS / BLOQUEADO | No |
 | `meta_ads_analyze` | Datos reales (filas MCP/API o CSV) → decisiones + alertas + métricas avanzadas + dashboard HTML | No |
 | `meta_ads_fetch_and_analyze` | Descarga por Marketing API (token) y analiza | No |
 | `meta_ads_create_paused` | Dry-run; con `execute=true` → `approval_callback` → crea todo en PAUSED y verifica | Solo con aprobación |
+| `meta_ads_autopilot` | Ciclo diario: medir → pausar perdedores → crear hooks nuevos EN PAUSA → proponer escalados | Solo lo que permita `account.autopilot` (pausas y creaciones en pausa) |
+
+**Programar el autopiloto en Jarvis:** una llamada diaria a `meta_ads_autopilot` con `execute=true` (o `metaads
+autopilot --execute` por cron). La sección `autopilot` de la cuenta la configura una persona; no expongas al modelo
+ninguna herramienta para modificarla.
 
 `call()` nunca lanza excepciones: devuelve `{"ok": false, "error": "..."}` para que el modelo corrija.
 
@@ -85,12 +95,13 @@ Abre el repo con Claude Code: `CLAUDE.md`, los 4 subagentes (`.claude/agents/`),
 ## 4. Contrato de seguridad (obligatorio)
 1. **No borres ni puentees `approval_callback`.** Debe depender de una acción humana en la UI de Jarvis (botón +
    frase), nunca de texto generado por el modelo ni de una variable fija a `True`.
-2. **No añadas herramientas de activación** ni de cambio de presupuesto/puja sobre objetos existentes. Si algún día se
+2. **La sección `account.autopilot` es configuración humana**: no la generes ni la cambies desde el modelo.
+3. **No añadas herramientas de activación** ni de cambio de presupuesto/puja sobre objetos existentes. Si algún día se
    necesitan, deben pasar por el mismo tipo de aprobación humana por acción.
-3. **No uses `run_claude_tool_loop_example` en producción tal cual**: su aprobación por `input()` es solo para pruebas.
-4. Mantén `meta_ads_validate_spec` antes de crear (el adaptador ya lo fuerza: un spec con errores devuelve BLOQUEADO).
-5. Tokens solo en variables de entorno o gestor de secretos; nunca en `account` ni en prompts.
-6. Si conectas el MCP oficial de Meta directamente al modelo en Jarvis, replica la lógica de
+4. **No uses `run_claude_tool_loop_example` en producción tal cual**: su aprobación por `input()` es solo para pruebas.
+5. Mantén `meta_ads_validate_spec` antes de crear (el adaptador ya lo fuerza: un spec con errores devuelve BLOQUEADO).
+6. Tokens solo en variables de entorno o gestor de secretos; nunca en `account` ni en prompts.
+7. Si conectas el MCP oficial de Meta directamente al modelo en Jarvis, replica la lógica de
    `.claude/hooks/guard_meta_spend.py` en tu capa de ejecución de herramientas: denegar `status: ACTIVE` /
    publish / resume y pedir confirmación ante presupuestos o pujas. (Puedes importar `classify()` de ese archivo.)
 
@@ -104,7 +115,7 @@ Abre el repo con Claude Code: `CLAUDE.md`, los 4 subagentes (`.claude/agents/`),
 
 ## 6. Verificar la integración
 ```bash
-python3 -m unittest discover -s tests          # 120+ tests, deben pasar
+python3 -m unittest discover -s tests          # 140+ tests, deben pasar
 python3 scripts/metaads.py doctor              # estado del entorno
 python3 scripts/metaads.py demo                # dashboard con datos ficticios
 python3 -c "from integration.jarvis_adapter import MetaAdsTools; import json; \

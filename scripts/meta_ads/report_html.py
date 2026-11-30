@@ -251,6 +251,10 @@ def render_markdown(a: dict[str, Any]) -> str:
             lines.append(f"- Paso débil: {f['worst_step']} ({f['worst_gap_pct']:+.0f} % vs. benchmark)")
         if el.get("available"):
             lines.append(f"- Elasticidad: {el['interpretation']}")
+        lq = adv.get("lead_quality")
+        if lq:
+            lines.append(f"- Calidad de leads (CRM): {fmt(lq['quality_rate_pct'], 'pct')} cualificados · CPQL "
+                         f"{fmt(lq['cpql'], 'money', cur)} · coste por venta {fmt(lq['cost_per_sale'], 'money', cur)}")
         conf = (adv.get("confidence") or {}).get("rows", [])
         sig = [f"{r['name']} ({r['verdict'].split()[-1]})" for r in conf if r["verdict"].startswith("Significativamente")]
         if sig:

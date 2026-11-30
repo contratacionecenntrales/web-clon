@@ -14,6 +14,9 @@ restricciones legales o de categoría. Si faltan prueba social o mecanismo, preg
 testimonios ni resultados**.
 
 ## Método
+0. **Oferta primero**: si existe `templates/oferta-hormozi.json` (o la oferta del Agente 5), parte de ella y genera
+   borradores con `python3 scripts/metaads.py offer <oferta.json>`; tu trabajo es pulirlos. Estructura cada anuncio
+   como **Hook → Retain → Reward** y produce muchos hooks por cada cuerpo ganador.
 1. **Investigación de avatar** (si hay material): extrae frases literales de reseñas/comentarios/FAQ → banco de lenguaje.
 2. **Matriz de ángulos** — mínimo 6, uno por familia:
    - **Dolor** (problema agudo, coste de no actuar) · **Deseo** (resultado soñado, identidad) ·

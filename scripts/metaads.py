@@ -9,6 +9,8 @@
   python3 scripts/metaads.py plan    brief.json [--out specs/]
   python3 scripts/metaads.py validate spec.json
   python3 scripts/metaads.py create   spec.json [--execute]   (todo en PAUSED; dry-run por defecto)
+  python3 scripts/metaads.py autopilot [--execute]           Ciclo diario: medir → pausar perdedores → iterar → proponer
+  python3 scripts/metaads.py offer offer.json                Auditoría de oferta (Ecuación de Valor, Grand Slam, hooks)
   python3 scripts/metaads.py sample                          Regenera data/sample/
 """
 from __future__ import annotations
@@ -118,6 +120,74 @@ def cmd_plan(argv: list[str]) -> int:
     return 0
 
 
+def cmd_autopilot(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="metaads autopilot", description=(
+        "Ciclo diario. Sin --execute es una simulación completa. Con --execute pausa perdedores y crea iteraciones "
+        "EN PAUSA solo si account.autopilot lo permite. Nunca activa ni sube presupuestos."))
+    ap.add_argument("--account", help="config/account.json (por defecto)")
+    ap.add_argument("--input", help="Insights del periodo (si se omite, se descargan por API con token)")
+    ap.add_argument("--compare")
+    ap.add_argument("--daily")
+    ap.add_argument("--breakdown", action="append")
+    ap.add_argument("--crm")
+    ap.add_argument("--last", type=int, default=7)
+    ap.add_argument("--execute", action="store_true")
+    ap.add_argument("--out", default=None)
+    a = ap.parse_args(argv)
+    from meta_ads import autopilot, config
+    from meta_ads.api_client import MetaAdsClient, MetaAPIError
+    from meta_ads.csv_import import load_crm_any
+    from meta_ads.fetcher import fetch, resolve_period
+    from meta_ads.reporting import build_report, read_rows
+    from meta_ads.rules import RulesError
+    out = Path(a.out or config.REPORTS_DIR)
+    try:
+        acc = config.load_account(a.account)
+        if not acc.get("ad_account_id"):
+            raise ValueError("Configura ad_account_id en config/account.json")
+        ev = acc.get("conversion_event") or "purchase"
+        client = None
+        if a.input:
+            cur, prev, daily = read_rows(a.input, ev), read_rows(a.compare, ev), read_rows(a.daily, ev)
+            bd = [r for p in (a.breakdown or []) for r in (read_rows(p, ev) or [])] or None
+        else:
+            reader = MetaAdsClient(dry_run=False)
+            since, until = resolve_period(a.last, None, None)
+            paths = fetch(reader, acc["ad_account_id"], since, until, compare=True, daily=True, with_status=True,
+                          breakdowns=True)
+            load = lambda k: json.loads(Path(paths[k]).read_text(encoding="utf-8")) if k in paths else None  # noqa: E731
+            cur, prev, daily, bd = load("current"), load("previous"), load("daily"), load("breakdown")
+        crm = load_crm_any(Path(a.crm).read_text(encoding="utf-8-sig")) if a.crm else None
+        rep = build_report(cur or [], prev, acc, out, daily, breakdown=bd, crm=crm, tag="autopilot")
+        if a.execute:
+            client = MetaAdsClient(dry_run=False)
+        plan = autopilot.run(rep["analysis"], acc, client, out)
+    except (ValueError, RulesError, MetaAPIError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    print(autopilot.render_markdown(plan))
+    print(f"Dashboard: {rep['paths']['html']}")
+    print("Modo:", "EJECUCIÓN REAL" if plan["executed"] else "SIMULACIÓN (añade --execute para aplicar las acciones AUTO)")
+    return 0
+
+
+def cmd_offer(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="metaads offer", description="Auditoría de oferta con la metodología Hormozi")
+    ap.add_argument("offer", help="JSON con la oferta (ver templates/oferta-hormozi.json)")
+    a = ap.parse_args(argv)
+    from meta_ads.config import load_json
+    from meta_ads.hormozi import hooks, offer_audit
+    try:
+        offer = load_json(a.offer, "oferta")
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    res = offer_audit(offer)
+    res["hooks"] = hooks(offer, 12)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help", "help"):
@@ -130,6 +200,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_serve(rest)
     if cmd == "plan":
         return cmd_plan(rest)
+    if cmd == "autopilot":
+        return cmd_autopilot(rest)
+    if cmd == "offer":
+        return cmd_offer(rest)
     if cmd in ("report", "demo"):
         import command_center
         return command_center.main(rest + (["--demo"] if cmd == "demo" else []))

@@ -15,6 +15,8 @@ scripts/
     ├── csv_import.py    exports de Ads Manager (ES/EN, coma o punto decimal, filas de totales)
     ├── rules.py         motor de decisión (PAUSAR/ESCALAR/ITERAR/MANTENER/DATOS INSUFICIENTES) + fatiga
     ├── analysis.py      análisis de periodo: comparación, alertas, serie diaria, concentración
+    ├── hormozi.py       oferta: Ecuación de Valor, Grand Slam, MAGIC, imanes de leads, hooks Hook→Retain→Reward
+    ├── autopilot.py     ciclo diario: salvaguardas → pausar perdedores → iterar en PAUSED → proponer escalados
     ├── advanced.py      métricas avanzadas: embudo, POAS, ritmo, Pareto, ángulo/formato/hook, estadística, elasticidad, video, desgloses
     ├── report_html.py   dashboard HTML autocontenido + resumen Markdown
     ├── report_advanced.py  render de la sección «Métricas avanzadas»
@@ -60,4 +62,5 @@ Brief ─► planner ─► spec (PAUSED, copies PENDIENTE) ─► agente creati
 | `test_api_integration.py` | HTTP real contra `tests/fake_graph.py`: paginación, rate limit, errores, creación PAUSED, fallo parcial, verificación |
 | `test_webapp.py` | API de la app: CSRF, Host, path traversal, informes, CSV, plan, validar, crear con frase, cuenta |
 | `test_integration_adapter.py` | capa Jarvis: esquemas ↔ implementación, errores sin excepciones, análisis, creación solo con aprobación de la plataforma |
+| `test_leads_autopilot.py` | metodología de oferta (no inventa pruebas/garantías), leads con formulario, CRM, autopiloto (salvaguardas, ejecución contra Meta simulada sin activar ni tocar presupuestos) |
 | `test_cli.py` | CLI como la usa una persona (subprocess), incluido `serve` |

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any
 
 from .api_client import MetaAdsClient, MetaAPIError
@@ -21,7 +22,10 @@ def to_minor(amount: float, currency: str) -> int:
 
 def build_creative_payload(spec: dict, c: dict) -> dict:
     link = c["link"]
-    cta = {"type": str(c["cta"]).upper(), "value": {"link": link}}
+    cta_value: dict[str, Any] = {"link": link}
+    if c.get("lead_gen_form_id"):
+        cta_value["lead_gen_form_id"] = str(c["lead_gen_form_id"])   # anuncio de formulario instantáneo
+    cta = {"type": str(c["cta"]).upper(), "value": cta_value}
     story: dict[str, Any] = {"page_id": spec.get("page_id", "")}
     if spec.get("instagram_actor_id"):
         story["instagram_user_id"] = spec["instagram_actor_id"]
@@ -64,6 +68,11 @@ def build_adset_payload(spec: dict, a: dict, campaign_id: str) -> dict:
     cur = spec["meta"]["currency"]
     p = {k: v for k, v in a.items() if k in ADSET_FIELDS}
     p.setdefault("billing_event", "IMPRESSIONS")
+    if a.get("optimization_goal") in ("LEAD_GENERATION", "QUALITY_LEAD"):
+        p.setdefault("destination_type", "ON_AD")
+        po = dict(p.get("promoted_object") or {})
+        po.setdefault("page_id", spec.get("page_id", ""))
+        p["promoted_object"] = po
     p["campaign_id"] = campaign_id
     for b in ("daily_budget", "lifetime_budget", "bid_amount"):
         if a.get(b):
@@ -126,3 +135,41 @@ def create_from_spec(spec: dict, account: dict | None, client: MetaAdsClient, ve
     summary["requests"] = client.log if client.dry_run else None
     summary["finished_at"] = dt.datetime.now().isoformat(timespec="seconds")
     return summary
+
+
+def clone_ad_with_new_copy(client: MetaAdsClient, account_id: str, source_ad_id: str, copy: dict[str, str],
+                           new_name: str, adset_id: str | None = None) -> dict[str, Any]:
+    """Clona un anuncio reutilizando su MISMO asset (video/imagen) con copy nuevo → creatividad + anuncio en PAUSED.
+
+    Es la forma estándar de testear hooks/textos sin producir nuevos videos: el asset ganador se mantiene y solo
+    cambia el mensaje. Devuelve {"creative_id", "ad_id", "adset_id"}.
+    """
+    src = client.get(source_ad_id, fields="id,name,adset_id,creative{object_story_spec,url_tags}")
+    creative = src.get("creative") or {}
+    story = json.loads(json.dumps(creative.get("object_story_spec") or {}))
+    if not story:
+        raise MetaAPIError(f"El anuncio {source_ad_id} no tiene object_story_spec clonable (¿anuncio dinámico/catálogo?)")
+    if "video_data" in story:
+        vd = story["video_data"]
+        vd["message"] = copy["primary_text"]
+        vd["title"] = copy["headline"]
+        if copy.get("description"):
+            vd["link_description"] = copy["description"]
+    elif "link_data" in story:
+        ld = story["link_data"]
+        ld["message"] = copy["primary_text"]
+        ld["name"] = copy["headline"]
+        if copy.get("description"):
+            ld["description"] = copy["description"]
+    else:
+        raise MetaAPIError("Formato de creatividad no soportado para clonar (solo video_data o link_data)")
+    payload: dict[str, Any] = {"name": f"{new_name}_CR", "object_story_spec": story}
+    if creative.get("url_tags"):
+        payload["url_tags"] = creative["url_tags"]
+    cid = client.create_creative(account_id, payload)["id"]
+    target_adset = adset_id or src.get("adset_id")
+    if not target_adset:
+        raise MetaAPIError("No se pudo determinar el ad set del anuncio original")
+    ad = client.create_ad(account_id, {"name": new_name, "adset_id": target_adset,
+                                       "creative": {"creative_id": cid}, "status": "PAUSED"})
+    return {"creative_id": cid, "ad_id": ad["id"], "adset_id": target_adset}

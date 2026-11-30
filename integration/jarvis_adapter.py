@@ -28,12 +28,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
-from meta_ads import config  # noqa: E402
+from meta_ads import autopilot, config  # noqa: E402
 from meta_ads.analysis import analyze  # noqa: E402
 from meta_ads.api_client import MetaAdsClient, MetaAPIError, SpendSafetyError  # noqa: E402
 from meta_ads.config import check_account, load_account  # noqa: E402
 from meta_ads.creator import create_from_spec  # noqa: E402
-from meta_ads.csv_import import load_rows_any  # noqa: E402
+from meta_ads.csv_import import load_crm_any, load_rows_any  # noqa: E402
+from meta_ads.hormozi import hooks as offer_hooks, offer_audit  # noqa: E402
 from meta_ads.fetcher import fetch, resolve_period  # noqa: E402
 from meta_ads.planner import PlanError, plan  # noqa: E402
 from meta_ads.reporting import build_report  # noqa: E402
@@ -163,6 +164,40 @@ class MetaAdsTools:
             if not brief.get(kb) and acc.get(ka):
                 brief[kb] = acc[ka]
         return plan(brief)
+
+    def _t_meta_ads_offer_lab(self, a: dict) -> dict:
+        offer = a.get("offer")
+        if not isinstance(offer, dict) or not offer:
+            raise ToolError("Falta 'offer' (objeto). Plantilla: templates/oferta-hormozi.json")
+        res = offer_audit(offer)
+        res["hooks"] = offer_hooks(offer, int(a.get("hooks") or 10))
+        return res
+
+    def _t_meta_ads_autopilot(self, a: dict) -> dict:
+        acc = self.account()
+        if not acc.get("ad_account_id"):
+            raise ToolError("La cuenta no tiene ad_account_id")
+        ev = acc.get("conversion_event") or "purchase"
+        if a.get("current"):
+            cur, prev, daily = (self._rows(a.get(k), ev, k) for k in ("current", "previous", "daily"))
+            bd = None
+        else:
+            since, until = resolve_period(int(a.get("last_days") or 7), None, None)
+            paths = fetch(self.client_factory(dry_run=False), acc["ad_account_id"], since, until, compare=True,
+                          daily=True, with_status=True, out_dir=Path(a.get("raw_dir") or config.RAW_DIR), breakdowns=True)
+            load = lambda k: json.loads(Path(paths[k]).read_text(encoding="utf-8")) if k in paths else None  # noqa: E731
+            cur, prev, daily, bd = load("current"), load("previous"), load("daily"), load("breakdown")
+        crm_in = a.get("crm")
+        crm = load_crm_any(crm_in) if isinstance(crm_in, str) and crm_in else (crm_in if isinstance(crm_in, list) else None)
+        rep = build_report(cur or [], prev, acc, self.reports_dir, daily, breakdown=bd, crm=crm, tag="autopilot")
+        client = self.client_factory(dry_run=False) if a.get("execute") else None
+        plan = autopilot.run(rep["analysis"], acc, client, self.reports_dir)
+        return {"executed": plan["executed"], "gates": plan["gates"], "counts": plan["counts"],
+                "actions": [{k: v for k, v in x.items() if k != "variants"} | {"variants": len(x.get("variants", []))}
+                            for x in plan["actions"]],
+                "more_better_new": plan["more_better_new"], "summary": self._summary(rep["analysis"]),
+                "report_files": rep["paths"], "autopilot_files": plan.get("files"),
+                "note": "Escalar y activar no se ejecutan nunca: están en pending_approvals para la persona."}
 
     def _t_meta_ads_validate_spec(self, a: dict) -> dict:
         spec = a.get("spec")

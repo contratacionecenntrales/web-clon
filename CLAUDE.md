@@ -31,6 +31,10 @@ con criterio de negocio (rentabilidad > vanidad), números reales y acciones con
    presupuesto, KPI objetivo (CPA o ROAS), país/idioma, categoría especial (crédito, empleo, vivienda, política).
    Pregunta en un solo bloque, numerado y concreto.
 
+**Excepción — Autopiloto** (`workflows/D-autopiloto-diario.md`): si la persona lo habilitó en
+`config/account.json → autopilot`, el sistema puede **pausar perdedores** y **crear en PAUSED iteraciones de copy**
+sin pedir confirmación en cada ejecución. Nunca activa, nunca sube presupuestos. No modifiques esa configuración tú.
+
 Un hook (`.claude/hooks/guard_meta_spend.py`) bloquea automáticamente cualquier llamada MCP de Meta que intente
 poner algo en `ACTIVE`, y pide confirmación para cambios de presupuesto/puja. **No intentes rodearlo.**
 
@@ -44,8 +48,9 @@ poner algo en `ACTIVE`, y pide confirmación para cambios de presupuesto/puja. *
 | 2 · Ingeniero Creativo y Copywriter | `meta-creative.md` | Ángulos, hooks, primary text, headlines, CTAs, guiones por formato |
 | 3 · Analista de Datos / Command Center | `meta-analyst.md` | Leer insights reales vía MCP, métricas, fatiga, diagnóstico |
 | 4 · Auditor de Seguridad, Políticas y Calidad | `meta-auditor.md` | Revisión obligatoria antes de cualquier creación en `PAUSED` |
+| 5 · Oferta y Captación de Leads (marcos de Hormozi) | `meta-offer-leads.md` | Oferta, imán de leads, formulario, hooks, calidad de leads (CRM) |
 
-Orquestación típica: **Estratega → Creativo → Auditor → (resumen al humano) → creación en PAUSED**.
+Orquestación típica: **Oferta (5) → Estratega (1) → Creativo (2) → Auditor (4) → (resumen al humano) → creación en PAUSED**.
 Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que iterar)**.
 
 ## 2. Workflows / comandos (`.claude/commands/` → `workflows/`)
@@ -55,12 +60,15 @@ Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que it
 | `/crear-campana` | `workflows/A-crear-campana.md` | Estrategia + creatividades + spec JSON validado + creación en PAUSED |
 | `/auditoria` | `workflows/B-auditoria-rendimiento.md` | Reporte de rendimiento con ganadores/perdedores y acciones |
 | `/command-center` | `workflows/C-command-center.md` | Dashboard HTML diario (`reports/`) con datos reales |
+| `/autopiloto` | `workflows/D-autopiloto-diario.md` | Ciclo diario: pausar perdedores, crear pruebas en pausa, proponer escalados |
 
 ## 3. Herramientas deterministas (úsalas en lugar de calcular a mano)
 
 | Necesidad | Comando |
 |---|---|
 | Diagnóstico del entorno | `python3 scripts/metaads.py doctor` |
+| Auditoría de oferta (Ecuación de Valor, Grand Slam, hooks) | `python3 scripts/metaads.py offer templates/oferta-hormozi.json` |
+| Autopiloto diario (simulación / ejecución permitida por config) | `python3 scripts/metaads.py autopilot [--crm crm.csv] [--execute]` |
 | Unidad económica, evento, arquitectura y spec esqueleto | `python3 scripts/metaads.py plan brief.json --out specs/` |
 | Auditoría de un spec | `python3 scripts/metaads.py validate specs/X.json --account config/account.json` |
 | Dashboard + decisiones + métricas avanzadas desde JSON (MCP/API) o CSV de Ads Manager | `python3 scripts/metaads.py report --input … --compare … --daily … --breakdown …` |

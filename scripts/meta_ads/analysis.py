@@ -29,7 +29,7 @@ def _kpi_block(t: Row, tp: Row | None) -> dict[str, dict[str, Any]]:
 
 def analyze(current_raw: list[dict], previous_raw: list[dict] | None, account: dict[str, Any],
             rules: dict[str, Any], daily_raw: list[dict] | None = None,
-            breakdown_raw: list[dict] | None = None) -> dict[str, Any]:
+            breakdown_raw: list[dict] | None = None, crm: list[dict] | None = None) -> dict[str, Any]:
     if not current_raw:
         raise ValueError("No hay filas de insights en el periodo actual")
     event = account.get("conversion_event") or "purchase"
@@ -126,7 +126,9 @@ def analyze(current_raw: list[dict], previous_raw: list[dict] | None, account: d
     daily_list = [{"date": d, "spend": r.spend, "conversions": r.conversions, "cpa": r.cpa, "roas": r.roas,
                    "ctr_link": r.ctr_link, "cpm": r.cpm} for d, r in by_day.items()]
     bd_rows = [normalize(r, event, level="account") for r in breakdown_raw] if breakdown_raw else None
-    advanced = build_advanced(cur_rows, items, tot, tot_prev, daily_list, period, account, rules, ref_cpa, bd_rows)
+    advanced = build_advanced(cur_rows, items, tot, tot_prev, daily_list, period, account, rules, ref_cpa, bd_rows, crm)
+    for fl in (advanced.get("lead_quality") or {}).get("flags", []):
+        alerts.append({"level": "serious", "text": f"«{fl['name']}»: {fl['text']}"})
     if advanced["funnel"]["worst_step"]:
         f = advanced["funnel"]
         alerts.append({"level": "warning", "text": f"Paso débil del embudo: «{f['worst_step']}» "

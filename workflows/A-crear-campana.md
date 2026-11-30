@@ -24,10 +24,16 @@ Lee `config/account.json` si existe y el brief (`templates/brief-campana.md`). S
 10. Categoría especial (crédito, empleo, vivienda, política) o producto restringido
 11. Assets disponibles (videos/imágenes, UGC, reseñas, prueba social verificable)
 
+## Paso 0.5 — Oferta (`meta-offer-leads`)
+Rellena `templates/oferta-hormozi.json` con datos reales y ejecuta `python3 scripts/metaads.py offer <oferta.json>`.
+Si la puntuación Grand Slam es baja, mejora la oferta ANTES de gastar en anuncios. Para leads, diseña el formulario
+(`templates/formulario-leads.md`) y consigue su ID.
+
 ## Paso 1 — Estrategia (`meta-strategist`)
 Primero el cálculo determinista: guarda el brief como JSON y ejecuta
 `python3 scripts/metaads.py plan specs/brief_<marca>.json --out specs/` (unidad económica, evento según volumen,
-arquitectura y spec esqueleto en PAUSED con copies PENDIENTE). Después invoca al subagente con el brief y ese plan. Debe devolver: unidad económica, arquitectura, presupuesto por nivel,
+arquitectura y spec en PAUSED). Si el brief incluye `"offer"`, los copies salen ya generados con Hook → Retain →
+Reward; si no, quedan PENDIENTE. Leads: `"business_type": "leads"` + `"lead_gen_form_id"` + `"page_id"`. Después invoca al subagente con el brief y ese plan. Debe devolver: unidad económica, arquitectura, presupuesto por nivel,
 plan de testing y reglas de escalado. Verifica que el presupuesto total ≤ aprobado.
 
 ## Paso 2 — Creatividades (`meta-creative`)

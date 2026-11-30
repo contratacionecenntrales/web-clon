@@ -37,7 +37,7 @@ class PlannerTests(unittest.TestCase):
         self.assertTrue(any("Recomiendo optimizar" in w for w in p["warnings"]))
 
     def test_specs_only_fail_on_pending_copy(self):
-        for brief in (BASE, dict(BASE, daily_budget=400, has_history=True), dict(BASE, business_type="leads", target_cpa=10)):
+        for brief in (BASE, dict(BASE, daily_budget=400, has_history=True), dict(BASE, business_type="leads", target_cpa=10, lead_gen_form_id="123456789")):
             for spec in plan(brief, TODAY)["specs"]:
                 self.assertEqual(spec["campaign"]["status"], "PAUSED")
                 self.assertTrue(all(a["status"] == "PAUSED" for a in spec["adsets"] + spec["ads"]))
