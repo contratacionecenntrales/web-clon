@@ -104,6 +104,7 @@ class LeadCampaignTests(unittest.TestCase):
         s = plan(dict(self.BRIEF, lead_gen_form_id="987654321"), TODAY)["specs"][0]
         for c in s["creatives"]:
             c["video_id"] = "v1"
+            c["image_hash"] = "thumb1"
         with FakeGraph() as g:
             cl = MetaAdsClient(access_token="TEST_TOKEN", base_url=g.url, sleep=lambda x: None, api_version="v24.0",
                                dry_run=False)
@@ -241,6 +242,10 @@ class AutopilotExecutionTests(unittest.TestCase):
             self.assertTrue(all(c["video_data"]["video_id"].startswith("v") and c["video_data"]["message"] != "viejo"
                                 for c in creatives))                               # mismo asset, copy nuevo
             self.assertEqual(creatives[0]["video_data"]["call_to_action"]["value"]["lead_gen_form_id"], "555")
+            for c in creatives:                                                    # creatividad reconstruida limpia
+                self.assertNotIn("image_url", c["video_data"])                     # sin URL temporal si hay hash
+                self.assertNotIn("instagram_actor_id", c)                          # campo obsoleto → instagram_user_id
+                self.assertEqual(c["instagram_user_id"], "999")
             ads = [p["params"] for p in g.posts if p["path"].endswith("/ads")]
             self.assertTrue(ads and all(a["status"] == "PAUSED" for a in ads))
             for p in g.posts:                                                       # nunca activa ni toca presupuestos
@@ -248,8 +253,6 @@ class AutopilotExecutionTests(unittest.TestCase):
                 self.assertFalse({"daily_budget", "lifetime_budget", "bid_amount"} & set(p["params"]))
             files = plan["files"]
             self.assertTrue(Path(files["md"]).exists())
-            pending = json.loads(Path(files["pending"]).read_text())
-            self.assertTrue(any(a["type"] == "SCALE" for a in pending))
 
     def test_simulation_sends_nothing(self):
         with FakeGraph() as g:
@@ -274,7 +277,8 @@ class CliTests(unittest.TestCase):
             cur = Path(d) / "cur.json"
             cur.write_text(json.dumps(lead_rows(until=dt.date.today().isoformat())), encoding="utf-8")
             r = subprocess.run([*cli, "autopilot", "--account", str(acc), "--input", str(cur), "--out", d],
-                               capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "META_ACCESS_TOKEN": ""})
+                               capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "META_ACCESS_TOKEN": "",
+                                                                    "META_ADS_STATE_DIR": d, "META_ADS_RAW_DIR": d})
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIn("SIMULACIÓN", r.stdout)
             self.assertIn("| PAUSE | AUTO |", r.stdout)

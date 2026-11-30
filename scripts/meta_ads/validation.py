@@ -20,7 +20,8 @@ GOALS_BY_OBJECTIVE = {
 CTAS = {"SHOP_NOW", "LEARN_MORE", "SIGN_UP", "SUBSCRIBE", "GET_OFFER", "BOOK_TRAVEL", "CONTACT_US", "DOWNLOAD",
         "APPLY_NOW", "GET_QUOTE", "ORDER_NOW", "WHATSAPP_MESSAGE", "SEND_MESSAGE", "BOOK_NOW", "BUY_NOW",
         "GET_STARTED", "SEE_MORE", "REQUEST_TIME", "INSTALL_APP", "WATCH_MORE", "DONATE_NOW", "NO_BUTTON"}
-PLACEHOLDER_RE = re.compile(r"\b(PENDIENTE|TODO|TBD|LOREM|XXX)\b|\{\{\s*(?!campaign\.|adset\.|ad\.|placement|site_source)", re.I)
+# Marcadores de texto pendiente: SOLO en mayúsculas (en español «todo» o «pendiente» son palabras normales)
+PLACEHOLDER_RE = re.compile(r"\b(PENDIENTE|TODO|TBD|LOREM|XXX)\b|\{\{\s*(?!campaign\.|adset\.|ad\.|placement|site_source)")
 NAME_RE = re.compile(r"^[A-Z0-9]+(_[A-Za-z0-9\-]+){3,}$")
 
 # (patrón, motivo). Riesgos habituales de rechazo por políticas de publicidad de Meta (ES/EN).
@@ -31,7 +32,15 @@ POLICY_PATTERNS: list[tuple[str, str]] = [
     (r"\b(do you|are you)\s+(suffer|struggling|overweight|in debt|depressed)", "Personal attributes (EN)"),
     (r"garantizad[oa]s?|100\s?%\s*(seguro|efectivo|garantizado)|resultados? asegurados?", "Promesa de resultado garantizado"),
     (r"\bcura(r|s)?\b|\bmilagro(so)?\b", "Claim de salud no permitido"),
-    (r"pierde\s+\d+\s*(kg|kilos|libras)|adelgaza\s+\d+", "Pérdida de peso con cifra/plazo"),
+    (r"\b(pierd\w*|perd\w*|baj\w*|adelgaz\w*|elimin\w*)\s+(hasta\s+)?\d+[\d.,]*\s*(kg|kilos?|libras|tallas?)\b",
+     "Pérdida de peso con cifra"),
+    (r"\b(te|le)\s+sobra\w*\s+(peso|kilos|grasa|barriga|tripa)|\bsobrepeso\b|\bgord[oa]s?\b", "Atributo personal (peso/cuerpo)"),
+    (r"\b(mujeres|hombres|madres|padres|jubilad\w+|mayores)\s+de\s+(más\s+de\s+)?\d+", "Llamada por edad/sexo (atributo personal)"),
+    (r"\b(atención|hola|si eres)\W+\s*(mujeres|hombres|madres|jubilad\w+|diabétic\w+|divorciad\w+|solter\w+)\b",
+     "Llamada al usuario por un atributo personal"),
+    (r"\d[\d.,]*\s*(€|euros|\$|dólares)\s*(/|al|por|cada)\s*(mes|día|semana|año)", "Promesa o insinuación de ingresos"),
+    (r"\b(gana|ganar|generar?|factura)\w*\s+(hasta\s+)?\d[\d.,]*\s*(€|euros|\$|k\b|mil)", "Promesa de ingresos"),
+    (r"\b(lose|losing)\s+\d+\s*(lbs|pounds|kg)|\bmake\s+\$\d+", "Weight-loss / income claim (EN)"),
     (r"gana(r|s)?\s+[\d.,]+\s*(€|\$|euros|d[oó]lares).{0,25}(al|por|cada)\s+(d[ií]a|mes|semana)", "Promesa de ingresos"),
     (r"\bsin riesgo\b|\bdinero f[aá]cil\b|hazte rico", "Claim financiero engañoso"),
     (r"antes\s+y\s+despu[eé]s|before\s+and\s+after", "Antes/después: revisar que no sea engañoso"),
@@ -266,7 +275,13 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
     if camp.get("special_ad_categories") and not camp.get("special_ad_category_country"):
         r.warnings.append("Categoría especial declarada sin special_ad_category_country (Meta lo exige: p. ej. [\"ES\"])")
     if spec.get("page_id") in (None, "", "000000000000000"):
-        r.warnings.append("page_id vacío o de ejemplo: necesario para crear las creatividades")
+        has_assets = any(c.get("image_hash") or c.get("image_url") or c.get("video_id") for c in creatives)
+        (r.errors if has_assets else r.warnings).append(
+            "page_id vacío o de ejemplo: obligatorio para crear las creatividades (Meta fallaría a mitad de creación)")
+    for c in creatives:
+        if c.get("video_id") and not (c.get("image_hash") or c.get("image_url")):
+            r.errors.append(f"Creative '{c.get('name', c.get('key'))}': vídeo sin miniatura (image_hash o image_url): "
+                            "Meta lo rechaza")
     for c in creatives:
         name = c.get("name", c.get("key"))
         for k in ("hook", "primary_text", "headline", "description", "link"):

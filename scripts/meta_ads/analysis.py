@@ -8,7 +8,7 @@ from collections import defaultdict
 from typing import Any
 
 from .metrics import ADDITIVE, Row, aggregate, normalize, pct_change, totals
-from .advanced import build_advanced
+from .advanced import build_advanced, resolve_margin
 from .rules import ALL_DECISIONS, INSUFFICIENT, KILL, decide, reference_cpa
 
 ACTION_ORDER = {d: i for i, d in enumerate(ALL_DECISIONS)}
@@ -22,9 +22,33 @@ def is_retargeting(*names: str) -> bool:
     return any(t in n for t in ("RTG", "RETARG", "REMARK", "_WARM", "_HOT", "RETENTION"))
 
 
-def _kpi_block(t: Row, tp: Row | None) -> dict[str, dict[str, Any]]:
-    return {k: {"value": getattr(t, k), "delta": pct_change(getattr(t, k), getattr(tp, k)) if tp else None}
-            for k in KPI_KEYS}
+VOLUME_KEYS = {"spend", "impressions", "reach", "conversions", "conversion_value"}
+
+
+def _period_days(rows: list[Row]) -> int | None:
+    import datetime as dt
+    try:
+        s = min(dt.date.fromisoformat(r.date) for r in rows if r.date)
+        u = max(dt.date.fromisoformat(r.date_stop or r.date) for r in rows if r.date)
+    except ValueError:
+        return None
+    return (u - s).days + 1
+
+
+def _kpi_block(t: Row, tp: Row | None, days: int | None = None, days_prev: int | None = None) -> dict[str, dict[str, Any]]:
+    out = {}
+    scale = (days_prev / days) if (days and days_prev and days != days_prev) else 1.0
+    for k in KPI_KEYS:
+        v = getattr(t, k)
+        if tp is None:
+            out[k] = {"value": v, "delta": None}
+            continue
+        pv = getattr(tp, k)
+        if k in VOLUME_KEYS and scale != 1.0 and v is not None and pv is not None:
+            out[k] = {"value": v, "delta": pct_change(v * scale, pv), "normalized_per_day": True}
+        else:
+            out[k] = {"value": v, "delta": pct_change(v, pv)}
+    return out
 
 
 def analyze(current_raw: list[dict], previous_raw: list[dict] | None, account: dict[str, Any],
@@ -45,6 +69,13 @@ def analyze(current_raw: list[dict], previous_raw: list[dict] | None, account: d
 
     account_aov = tot.aov or (tot_prev.aov if tot_prev else None)
     ref_cpa = reference_cpa(kpi, account_aov)
+    # CPA de equilibrio (pérdidas): kpi.max_cpa explícito o AOV × margen bruto
+    margin = resolve_margin(account)
+    if not kpi.get("max_cpa") and margin and account_aov:
+        kpi["max_cpa"] = round(account_aov * margin, 2)
+    # Periodos de distinta duración: las variaciones de VOLUMEN se normalizan por día
+    days_cur = _period_days(cur_rows)
+    days_prev = _period_days(prev_rows) if prev_rows else None
 
     # Serie diaria: --daily (nivel cuenta) o derivada de filas con date_start distintas.
     daily_src = [normalize(r, event, level="account") for r in daily_raw] if daily_raw else cur_rows
@@ -101,6 +132,13 @@ def analyze(current_raw: list[dict], previous_raw: list[dict] | None, account: d
             alerts.append({"level": "critical",
                            "text": f"Conversiones {conv_ch:+.0f}% con clics {clicks_ch:+.0f}%: posible caída de "
                                    "tracking (píxel/CAPI) o problema en la landing"})
+    if days_cur and days_prev and days_cur != days_prev:
+        alerts.append({"level": "info", "text": f"Periodos de distinta duración ({days_cur} vs. {days_prev} días): "
+                                                 "las variaciones de volumen están normalizadas por día"})
+    attrs = {str(r.get("_attribution")) for r in current_raw + (previous_raw or []) if r.get("_attribution")}
+    if len(attrs) > 1:
+        alerts.append({"level": "warning", "text": f"Ventanas de atribución distintas entre periodos ({', '.join(sorted(attrs))}): "
+                                                    "la comparación no es homogénea"})
     if any(r.reach_approx for r in cur):
         alerts.append({"level": "info",
                        "text": "Alcance y frecuencia por anuncio aproximados (suma de filas diarias). Para decidir "
@@ -145,7 +183,8 @@ def analyze(current_raw: list[dict], previous_raw: list[dict] | None, account: d
         "reference_cpa": ref_cpa,
         "reference_cpa_is_implied": bool(ref_cpa) and not float(kpi.get("target_cpa") or 0),
         "period": period,
-        "kpis": _kpi_block(tot, tot_prev),
+        "kpis": _kpi_block(tot, tot_prev, days_cur, days_prev),
+        "period_days": {"current": days_cur, "previous": days_prev},
         "reach_approx": tot.reach_approx,
         "daily": daily_list,
         "advanced": advanced,

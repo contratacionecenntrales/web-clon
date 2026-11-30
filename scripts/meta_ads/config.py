@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -9,7 +10,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config"
 REPORTS_DIR = ROOT / "reports"
-RAW_DIR = ROOT / "data" / "raw"
+RAW_DIR = Path(os.environ.get("META_ADS_RAW_DIR") or ROOT / "data" / "raw")
+STATE_DIR = Path(os.environ.get("META_ADS_STATE_DIR") or ROOT / "data" / "state")
 SPECS_DIR = ROOT / "specs"
 SAMPLE_DIR = ROOT / "data" / "sample"
 ACCOUNT_PATH = CONFIG_DIR / "account.json"
@@ -51,13 +53,23 @@ def check_account(data: Any) -> list[str]:
     gm = data.get("gross_margin")
     if gm is not None and (isinstance(gm, bool) or not isinstance(gm, (int, float)) or not 0 < gm <= 100):
         out.append("gross_margin debe ser un número entre 0 y 1 (o 0–100 %)")
+    if "autopilot" in data:
+        from .autopilot import validate_settings
+        out += validate_settings(data.get("autopilot"))
+    tz = data.get("timezone")
+    if tz:
+        try:
+            from zoneinfo import ZoneInfo
+            ZoneInfo(str(tz))
+        except Exception:  # noqa: BLE001
+            out.append(f"timezone '{tz}' no es una zona IANA válida (p. ej. Europe/Madrid)")
     kpi = data.get("kpi", {})
     if kpi and not isinstance(kpi, dict):
         out.append("kpi debe ser un objeto")
     elif kpi:
         if str(kpi.get("type", "CPA")).upper() not in {"CPA", "ROAS"}:
             out.append("kpi.type debe ser CPA o ROAS")
-        for k in ("target_cpa", "target_roas", "breakeven_roas", "aov"):
+        for k in ("target_cpa", "target_roas", "breakeven_roas", "aov", "max_cpa"):
             v = kpi.get(k)
             if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0):
                 out.append(f"kpi.{k} debe ser un número ≥ 0")

@@ -7,6 +7,7 @@ Ejecuta el workflow `workflows/A-crear-campana.md` al pie de la letra con esta e
 $ARGUMENTS
 
 Reglas: empieza por el Paso 0 (gate de datos) y si falta algún dato pregúntalo todo junto y detente.
-Orquesta los subagentes `meta-strategist` → `meta-creative` → `meta-auditor`. Guarda el spec en `specs/`.
+Orquesta los subagentes `meta-offer-leads` (oferta, imán de leads, formulario) → `meta-strategist` →
+`meta-creative` → `meta-auditor`. Guarda el spec en `specs/`.
 Todo objeto en `PAUSED`. No llames a ninguna herramienta de escritura hasta que el usuario responda
 exactamente con una aprobación del resumen del Paso 5 ("OK, crea en pausa").

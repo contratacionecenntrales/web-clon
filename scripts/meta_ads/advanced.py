@@ -17,7 +17,8 @@ from .metrics import ADDITIVE, BREAKDOWN_KEYS, Row
 DEFAULT_BENCH = {
     "landing_page_view_rate_pct": 70, "add_to_cart_rate_pct": 6, "initiate_checkout_rate_pct": 40,
     "purchase_from_checkout_pct": 45, "lead_from_lpv_pct": 8, "min_clicks_for_confidence": 30,
-    "confidence_level": 0.95, "elasticity_min_days": 5, "elasticity_threshold": 0.3,
+    "confidence_level": 0.95, "elasticity_min_days": 10, "elasticity_threshold": 0.3,
+    "elasticity_min_spend_cv": 0.15,
 }
 FORMAT_TOKENS = {"VID": "Video", "VIDEO": "Video", "REEL": "Video", "IMG": "Imagen", "IMAGE": "Imagen",
                  "IMAGEN": "Imagen", "EST": "Imagen", "CAR": "Carrusel", "CAROUSEL": "Carrusel", "CARRUSEL": "Carrusel",
@@ -153,9 +154,15 @@ def concentration(items: list[dict]) -> dict[str, Any]:
             "top20_spend_share_pct": sum(i["spend"] for i in by_spend[:top_k]) / total * 100,
             "top20_conversion_share_pct": (sum(i["conversions"] for i in by_spend[:top_k]) / tot_conv * 100) if tot_conv else None,
             "hhi": hhi, "effective_ads": (1 / hhi) if hhi else None,
-            "pareto": [{"name": i["name"], "spend": i["spend"],
-                        "cum_share_pct": sum(x["spend"] for x in by_spend[:k + 1]) / total * 100}
-                       for k, i in enumerate(by_spend)]}
+            "pareto": _pareto(by_spend, total)}
+
+
+def _pareto(by_spend: list[dict], total: float, limit: int = 50) -> list[dict[str, Any]]:
+    out, acc = [], 0.0
+    for i in by_spend[:limit]:                     # O(n) y acotado: el HTML no crece sin límite con miles de anuncios
+        acc += i["spend"]
+        out.append({"name": i["name"], "spend": i["spend"], "cum_share_pct": acc / total * 100})
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ creativo
@@ -215,66 +222,105 @@ def two_prop_p_value(x1: float, n1: float, x2: float, n2: float) -> float | None
 
 
 def confidence(items: list[dict], bench: dict) -> dict[str, Any]:
-    """CVR (conversiones / clics) de cada anuncio con IC de Wilson y test vs el resto de la cuenta."""
+    """CVR (conversiones / clics) de cada anuncio con IC de Wilson y test vs. el resto de anuncios de PROSPECCIÓN.
+
+    Corrección de Holm-Bonferroni por comparaciones múltiples: con 6 anuncios, un p = 0,034 aislado ya no es
+    significativo. El retargeting se excluye de la referencia (convierte más por naturaleza y sesgaría el test).
+    """
     level = float(bench["confidence_level"])
     z = _z_crit(level)
+    alpha = 1 - level
     min_clicks = bench["min_clicks_for_confidence"]
-    tot_c = sum(i["link_clicks"] for i in items)
-    tot_x = sum(i["conversions"] for i in items)
-    rows = []
+    from .analysis import is_retargeting
+    prospecting = [i for i in items if not is_retargeting(i.get("adset_name", ""), i.get("campaign_name", ""), i["name"])]
+    tot_c = sum(i["link_clicks"] for i in prospecting)
+    tot_x = sum(min(i["conversions"], i["link_clicks"]) for i in prospecting)
+    rows, tested = [], []
     for i in items:
         n, x = i["link_clicks"], min(i["conversions"], i["link_clicks"])
+        rtg = i not in prospecting
+        base = {"name": i["name"], "clicks": n, "conversions": i["conversions"], "cvr_pct": i["cvr"],
+                "ci_low_pct": None, "ci_high_pct": None, "p_value": None, "p_adjusted": None, "retargeting": rtg}
         if n < min_clicks:
-            rows.append({"name": i["name"], "clicks": n, "conversions": i["conversions"], "verdict": "Datos insuficientes",
-                         "cvr_pct": i["cvr"], "ci_low_pct": None, "ci_high_pct": None, "p_value": None})
+            rows.append({**base, "verdict": "Datos insuficientes"})
             continue
         lo, hi = wilson(x, n, z)
-        rest_n, rest_x = tot_c - n, tot_x - i["conversions"]
+        base.update({"cvr_pct": x / n * 100, "ci_low_pct": lo * 100, "ci_high_pct": hi * 100})
+        if rtg:
+            rows.append({**base, "verdict": "No comparable (retargeting)"})
+            continue
+        rest_n, rest_x = tot_c - n, tot_x - x
         pv = two_prop_p_value(x, n, max(0.0, rest_x), rest_n) if rest_n > 0 else None
-        rest_cvr = rest_x / rest_n if rest_n > 0 else None
-        if pv is None or rest_cvr is None:
-            verdict = "No concluyente"
-        elif pv < 1 - level:
-            verdict = "Significativamente mejor" if x / n > rest_cvr else "Significativamente peor"
+        base.update({"p_value": pv, "rest_cvr_pct": rest_x / rest_n * 100 if rest_n > 0 else None})
+        rows.append(base)
+        if pv is not None:
+            tested.append(base)
+    # Holm-Bonferroni
+    m = len(tested)
+    for rank, r in enumerate(sorted(tested, key=lambda r: r["p_value"])):
+        r["p_adjusted"] = min(1.0, r["p_value"] * (m - rank))
+    running = 0.0
+    for r in sorted(tested, key=lambda r: r["p_value"]):
+        running = max(running, r["p_adjusted"])
+        r["p_adjusted"] = running
+    for r in rows:
+        if "verdict" in r:
+            continue
+        if r["p_adjusted"] is not None and r["p_adjusted"] < alpha and r.get("rest_cvr_pct") is not None:
+            r["verdict"] = "Significativamente mejor" if r["cvr_pct"] > r["rest_cvr_pct"] else "Significativamente peor"
         else:
-            verdict = "No concluyente"
-        rows.append({"name": i["name"], "clicks": n, "conversions": i["conversions"], "cvr_pct": x / n * 100,
-                     "ci_low_pct": lo * 100, "ci_high_pct": hi * 100, "p_value": pv,
-                     "rest_cvr_pct": rest_cvr * 100 if rest_cvr is not None else None, "verdict": verdict})
-    rows.sort(key=lambda r: ({"Significativamente mejor": 0, "No concluyente": 1, "Significativamente peor": 2,
-                              "Datos insuficientes": 3}[r["verdict"]], -(r["cvr_pct"] or 0)))
-    return {"level": level, "min_clicks": min_clicks, "rows": rows}
+            r["verdict"] = "No concluyente"
+    order = {"Significativamente mejor": 0, "No concluyente": 1, "Significativamente peor": 2,
+             "No comparable (retargeting)": 3, "Datos insuficientes": 4}
+    rows.sort(key=lambda r: (order[r["verdict"]], -(r["cvr_pct"] or 0)))
+    return {"level": level, "min_clicks": min_clicks, "correction": "Holm-Bonferroni", "tests": m, "rows": rows}
 
 
 # ------------------------------------------------------------------------------------------------ elasticidad
 def elasticity(daily: list[dict], bench: dict) -> dict[str, Any]:
     pts = [(d["spend"], d["cpa"]) for d in daily if d.get("spend") and d.get("cpa")]
     need = bench["elasticity_min_days"]
-    if len(pts) < need:
+    if len(pts) < need:  # nota: días sin conversiones se excluyen (sesga el CPA a la baja; se avisa en «days»)
         return {"available": False, "days": len(pts), "min_days": need,
                 "interpretation": f"Se necesitan ≥ {need} días con conversiones para estimarla"}
     xs = [math.log(p[0]) for p in pts]
     ys = [math.log(p[1]) for p in pts]
-    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+    n = len(pts)
+    mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
     syy = sum((y - my) ** 2 for y in ys)
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    spends = [p[0] for p in pts]
+    mean_sp = sum(spends) / n
+    cv = (sum((x - mean_sp) ** 2 for x in spends) / max(1, n - 1)) ** 0.5 / mean_sp if mean_sp else 0
     if sxx == 0:
-        return {"available": False, "days": len(pts), "min_days": need,
+        return {"available": False, "days": n, "min_days": need,
                 "interpretation": "El gasto diario no varió: no se puede estimar la elasticidad"}
     e = sxy / sxx
     r = sxy / math.sqrt(sxx * syy) if syy else 0.0
+    resid = sum((y - (my + e * (x - mx))) ** 2 for x, y in zip(xs, ys))
+    se = math.sqrt(resid / max(1, n - 2) / sxx) if n > 2 else float("inf")
+    t = {5: 3.18, 6: 2.78, 7: 2.57, 8: 2.45, 9: 2.36, 10: 2.31}.get(n, 2.0 if n > 30 else 2.2)
+    ci = (e - t * se, e + t * se)
     th = bench["elasticity_threshold"]
-    if abs(r) < 0.3:
-        txt = "Sin relación clara entre gasto diario y CPA: hay margen para escalar de forma gradual"
-    elif e > th:
+    min_cv = float(bench.get("elasticity_min_spend_cv", 0.15))
+    if cv < min_cv or (ci[0] < th < ci[1]) or (ci[0] < 0 < ci[1] and ci[1] - ci[0] > 2 * th):
+        why = (f"el gasto apenas varió (CV {cv:.0%} < {min_cv:.0%})" if cv < min_cv
+               else f"intervalo {ci[0]:+.2f} a {ci[1]:+.2f}")
+        txt = (f"No concluyente ({why}). No uses este dato para escalar: prueba subidas graduales de +15–20 % "
+               "y vuelve a medir con más días")
+        return {"available": True, "conclusive": False, "days": n, "elasticity": e, "ci95": ci, "spend_cv": cv,
+                "correlation": r, "cpa_change_per_10pct_spend_pct": ((1.1 ** e) - 1) * 100, "interpretation": txt,
+                "points": [{"spend": a, "cpa": b} for a, b in pts]}
+    if e > th:
         txt = (f"Rendimientos decrecientes: +10 % de gasto ≈ {((1.1 ** e) - 1) * 100:+.1f} % de CPA. "
                "Escala con prudencia o amplía audiencia/creatividades")
     elif e < -th:
         txt = "El CPA baja en los días de más gasto: el algoritmo aprovecha el volumen, margen para escalar"
     else:
         txt = "CPA estable ante cambios de gasto: escalado vertical viable (+15–20 % cada 48–72 h)"
-    return {"available": True, "days": len(pts), "elasticity": e, "correlation": r,
+    return {"available": True, "conclusive": True, "days": n, "elasticity": e, "ci95": ci, "spend_cv": cv,
+            "correlation": r,
             "cpa_change_per_10pct_spend_pct": ((1.1 ** e) - 1) * 100, "interpretation": txt,
             "points": [{"spend": a, "cpa": b} for a, b in pts]}
 

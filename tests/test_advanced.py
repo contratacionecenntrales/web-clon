@@ -117,8 +117,10 @@ class CreativeConcentrationTests(unittest.TestCase):
 
 class ElasticityVideoBreakdownTests(unittest.TestCase):
     def test_elasticity_detects_diminishing_returns(self):
-        daily = [{"spend": s, "cpa": 20 * (s / 100) ** 0.8} for s in (80, 100, 120, 150, 180, 220)]
+        daily = [{"spend": s, "cpa": 20 * (s / 100) ** 0.8}
+                 for s in (80, 100, 120, 150, 180, 220, 90, 110, 140, 200, 160, 130)]
         e = elasticity(daily, DEFAULT_BENCH)
+        self.assertTrue(e["conclusive"])
         self.assertAlmostEqual(e["elasticity"], 0.8, places=3)
         self.assertIn("decrecientes", e["interpretation"])
         self.assertAlmostEqual(e["cpa_change_per_10pct_spend_pct"], (1.1 ** 0.8 - 1) * 100, places=3)
@@ -127,6 +129,9 @@ class ElasticityVideoBreakdownTests(unittest.TestCase):
         self.assertFalse(elasticity([{"spend": 1, "cpa": 1}] * 3, DEFAULT_BENCH)["available"])
         flat = elasticity([{"spend": 100, "cpa": c} for c in (10, 12, 11, 13, 9)], DEFAULT_BENCH)
         self.assertFalse(flat["available"])
+        noisy = elasticity([{"spend": 300 + (i % 3) * 10, "cpa": 20 + (i * 7) % 9} for i in range(12)], DEFAULT_BENCH)
+        self.assertFalse(noisy["conclusive"])                        # gasto casi constante → no recomienda escalar
+        self.assertIn("No concluyente", noisy["interpretation"])
 
     def test_video_retention(self):
         v = video_retention(Row(impressions=10000, video_3s=3000, video_p25=1500, video_p50=900, video_p75=600,
@@ -156,7 +161,11 @@ class AnalysisIntegrationTests(unittest.TestCase):
         self.assertGreater(adv["economics"]["poas"], 1)
         self.assertEqual(adv["pacing"]["days_in_month"], 30)
         self.assertEqual({b["dimension"] for b in adv["breakdowns"]}, {"publisher_platform", "platform_position", "age", "gender"})
-        self.assertTrue(adv["elasticity"]["available"])
+        self.assertFalse(adv["elasticity"]["available"])             # 7 días < 10: no se estima
+        conf = {r["name"]: r for r in adv["confidence"]["rows"]}
+        self.assertEqual(conf["VID_TESTIMONIO_RTG"]["verdict"], "No comparable (retargeting)")
+        self.assertEqual(adv["confidence"]["correction"], "Holm-Bonferroni")
+        self.assertGreaterEqual(conf["VID_DOLOR_HOOK1"]["p_adjusted"], conf["VID_DOLOR_HOOK1"]["p_value"])
         self.assertEqual(adv["video"]["curve"][0]["pct_of_3s"], 100)
         self.assertIn("Dolor", [g["key"] for g in adv["creative"]["angle"]])
         json.dumps(a, default=str, allow_nan=False)

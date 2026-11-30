@@ -22,7 +22,7 @@ class WebAppTests(unittest.TestCase):
         cls.factory = lambda **kw: MetaAdsClient(access_token="TEST_TOKEN", base_url=cls.graph.url,
                                                  sleep=lambda s: None, api_version="v24.0", **kw)
         app = App(reports_dir=t / "reports", specs_dir=t / "specs", account_path=t / "account.json",
-                  client_factory=cls.factory)
+                  client_factory=cls.factory, raw_dir=t / "raw", state_dir=t / "state")
         app.quiet = True
         cls.srv, cls.app = make_server("127.0.0.1", 0, app)
         cls.port = cls.srv.server_address[1]
@@ -120,6 +120,37 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("Confianza estadística", html)
         for bad in ("../../CLAUDE.md", "command-center_..%2f..%2fx.html", "nope.html", "%00.json"):
             self.assertEqual(self.req("GET", "/api/analysis/" + bad)[0], 404, bad)
+
+    def test_today_and_approvals_flow(self):
+        _, sample, _ = self.req("GET", "/api/sample")
+        self.req("POST", "/api/report", {"current": sample["current"], "previous": sample["previous"],
+                                         "account": sample["account"]})
+        st, t, _ = self.req("GET", "/api/today")
+        self.assertEqual(st, 200)
+        self.assertTrue(t["has_report"] and t["cards"])
+        self.assertEqual(t["cards"], sorted(t["cards"], key=lambda c: -c["euros"]))   # ordenadas por € en juego
+        self.assertTrue(any(c["kind"] == "pause" for c in t["cards"]))
+        scale = next(c for c in t["cards"] if c["kind"] == "scale")
+        self.assertRegex(scale["why"], r"\d+,\d{2} EUR, por debajo")          # coma decimal sin romper la frase
+        # bandeja: sin cuenta configurada → aviso, sin error
+        st, a, _ = self.req("GET", "/api/approvals")
+        self.assertFalse(a["configured"])
+        good = {"ad_account_id": "act_7", "currency": "EUR", "conversion_event": "purchase",
+                "kpi": {"type": "CPA", "target_cpa": 22}}
+        self.req("POST", "/api/account", {"account": good})
+        from meta_ads.state import StateStore
+        stt = StateStore("act_7", Path(self.app.state_dir) / "act_7.db")
+        pid, _ = stt.add_proposal("2026-11-30", "SCALE", "s1", "SCALE_ES", {"proposal": "Subir +20 %"})
+        stt.close()
+        st, a, _ = self.req("GET", "/api/approvals")
+        self.assertEqual([p["id"] for p in a["pending"]], [pid])
+        self.assertEqual(self.req("POST", "/api/approvals/decide", {"id": pid, "decision": "approved", "by": ""})[0], 400)
+        st, r, _ = self.req("POST", "/api/approvals/decide", {"id": pid, "decision": "approved", "by": "Ana"})
+        self.assertEqual((st, r["proposal"]["status"], r["proposal"]["decided_by"]), (200, "approved", "Ana"))
+        self.assertEqual(self.req("POST", "/api/approvals/decide", {"id": pid, "decision": "rejected", "by": "Ana"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/approvals/decide", {"id": pid, "decision": "approved", "by": "Ana"},
+                                  csrf=False)[0], 403)
+        Path(self.app.account_path).unlink()
 
     def test_report_from_csv(self):
         csv = ("Campaign name,Ad set name,Ad name,Amount spent (EUR),Impressions,Reach,Link clicks,Purchases,"

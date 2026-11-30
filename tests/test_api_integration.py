@@ -66,6 +66,50 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(len(s["requests"]), 1 + 3 + 4 + 6)
 
 
+class RobustnessTests(unittest.TestCase):
+    def test_ambiguous_write_is_not_retried(self):
+        with FakeGraph() as g:
+            g.server_error_on_post = 2                     # falla el primer ad set con 500 tras aplicarse
+            s = create_from_spec(spec_with_assets(), None, client(g))
+            self.assertIn("ESCRITURA AMBIGUA", s["error"])
+            self.assertEqual(g.post_attempts, 2)          # sin reintento → sin duplicado
+            self.assertEqual(sum(1 for p in g.posts if p["path"].endswith("adsets")), 1)
+
+    def test_rate_limited_reads_are_retried_and_writes_too(self):
+        with FakeGraph() as g:
+            g.rate_limit_first = 1
+            res = client(g).create_campaign("act_1", {"name": "X", "objective": "OUTCOME_SALES"})
+            self.assertTrue(res["id"])
+            self.assertEqual(len(g.posts), 1)
+
+    def test_expired_version_error_is_explicit(self):
+        with FakeGraph() as g:
+            g.expired_version = True
+            with self.assertRaises(MetaAPIError) as cm:
+                client(g).me_adaccounts()
+            self.assertIn("retirada", str(cm.exception))
+            self.assertEqual(len(g.gets), 1)              # no reintenta
+
+    def test_attribution_windows_sent_and_recorded(self):
+        with FakeGraph() as g:
+            rows = client(g).insights("act_1", "2026-11-01", "2026-11-07")
+            self.assertTrue(any("action_attribution_windows" in u and "7d_click" in u for u in g.gets))
+            self.assertEqual(rows[0]["_attribution"], "7d_click,1d_view")
+
+    def test_default_version_and_age(self):
+        from meta_ads.api_client import DEFAULT_VERSION, version_age_days
+        self.assertEqual(DEFAULT_VERSION, "v25.0")
+        self.assertGreater(version_age_days("v24.0", dt.date(2026, 11, 30)), 365)
+
+    def test_abo_campaign_has_no_bid_strategy(self):
+        from meta_ads.creator import build_campaign_payload
+        spec = spec_with_assets()
+        spec["campaign"]["bid_strategy"] = "LOWEST_COST_WITHOUT_CAP"
+        self.assertNotIn("bid_strategy", build_campaign_payload(spec))
+        spec["campaign"]["daily_budget"] = 100
+        self.assertIn("bid_strategy", build_campaign_payload(spec))
+
+
 class FetchTests(unittest.TestCase):
     def test_resolve_period(self):
         self.assertEqual(resolve_period(7, None, None, dt.date(2026, 11, 29)), (dt.date(2026, 11, 22), dt.date(2026, 11, 28)))

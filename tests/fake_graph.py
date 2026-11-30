@@ -16,6 +16,9 @@ class FakeGraph:
         self.fail_on_post: int | None = None  # nº de POST (1-based) que devuelve error 400
         self.rate_limit_first: int = 0        # nº de primeras peticiones que devuelven rate limit
         self.override_status: str | None = None  # simula que Meta devuelve otro estado al leer
+        self.server_error_on_post: int | None = None  # nº de POST que devuelve 500 (escritura ambigua)
+        self.post_attempts = 0
+        self.expired_version = False
         self._n = 0
         self._count = 0
         self.lock = threading.Lock()
@@ -82,6 +85,10 @@ class FakeGraph:
                 u = urlparse(self.path)
                 q = {k: v[0] for k, v in parse_qs(u.query).items()}
                 fake.gets.append(self.path)
+                if fake.expired_version:
+                    return self._json(400, {"error": {"message": "(#2635) You are calling a deprecated version of the "
+                                                                 "Ads API. Please update to the latest version.",
+                                                      "type": "OAuthException", "code": 2635}})
                 if not self._gate(q):
                     return
                 parts = u.path.strip("/").split("/")[1:]   # quita versión
@@ -112,8 +119,11 @@ class FakeGraph:
                     i = parts[0][1:]
                     return self._json(200, {"id": parts[0], "name": f"AD_{i}", "adset_id": f"s{int(i or 0) % 2}",
                                             "creative": {"id": f"cr{i}", "url_tags": "utm_source=meta",
-                                                         "object_story_spec": {"page_id": "111", "video_data": {
+                                                         "object_story_spec": {"page_id": "111", "instagram_actor_id": "999",
+                                                                               "video_data": {
                                                              "video_id": f"v{i}", "message": "viejo", "title": "viejo",
+                                                             "image_hash": f"h{i}",
+                                                             "image_url": "https://scontent.xx.fbcdn.net/tmp.jpg",
                                                              "call_to_action": {"type": "SIGN_UP",
                                                                                 "value": {"lead_gen_form_id": "555"}}}}}})
                 if len(parts) == 1 and parts[0] in fake.objects:
@@ -131,6 +141,12 @@ class FakeGraph:
                 with fake.lock:
                     fake._n += 1
                     n = fake._n
+                fake.post_attempts += 1
+                if fake.server_error_on_post == n:
+                    fake.posts.append({"path": u.path, "params": {k: v for k, v in q.items() if k != "access_token"},
+                                       "applied_despite_error": True})   # Meta aplicó la escritura pero respondió 500
+                    return self._json(500, {"error": {"message": "An unknown error occurred", "type": "OAuthException",
+                                                      "code": 2, "is_transient": True}})
                 if fake.fail_on_post == n:
                     return self._json(400, {"error": {"message": "Invalid parameter", "type": "OAuthException",
                                                       "code": 100, "error_subcode": 1885183,

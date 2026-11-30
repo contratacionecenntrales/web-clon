@@ -11,6 +11,7 @@
   python3 scripts/metaads.py create   spec.json [--execute]   (todo en PAUSED; dry-run por defecto)
   python3 scripts/metaads.py autopilot [--execute]           Ciclo diario: medir → pausar perdedores → iterar → proponer
   python3 scripts/metaads.py offer offer.json                Auditoría de oferta (Ecuación de Valor, Grand Slam, hooks)
+  python3 scripts/metaads.py approvals [list|approve ID --by X|reject ID --by X|history]   Bandeja de aprobaciones
   python3 scripts/metaads.py sample                          Regenera data/sample/
 """
 from __future__ import annotations
@@ -69,6 +70,14 @@ def cmd_doctor(_: list[str]) -> int:
     ok &= hook.exists()
     try:
         c = MetaAdsClient(dry_run=True)
+        from meta_ads.api_client import version_age_days
+        age = version_age_days(c.version)
+        if age is None:
+            line("!!", f"Versión de API {c.version} desconocida: confirma que está vigente en el changelog de Meta")
+        elif age > 300:
+            line("!!", f"Versión de API {c.version} con {age} días: Meta las retira tras ~1-2 años; considera actualizarla")
+        else:
+            line("OK", f"Versión de API {c.version} ({age} días)")
         if c.token:
             line("OK", f"META_ACCESS_TOKEN presente · Graph {c.version}")
             try:
@@ -161,13 +170,70 @@ def cmd_autopilot(argv: list[str]) -> int:
         rep = build_report(cur or [], prev, acc, out, daily, breakdown=bd, crm=crm, tag="autopilot")
         if a.execute:
             client = MetaAdsClient(dry_run=False)
-        plan = autopilot.run(rep["analysis"], acc, client, out)
+        from meta_ads.state import StateStore
+        st = StateStore(acc["ad_account_id"])
+        try:
+            plan = autopilot.run(rep["analysis"], acc, client, out, state=st)
+        finally:
+            st.close()
+    except RuntimeError as e:          # otra ejecución en curso (bloqueo)
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 5
     except (ValueError, RulesError, MetaAPIError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
     print(autopilot.render_markdown(plan))
     print(f"Dashboard: {rep['paths']['html']}")
+    print(f"Propuestas pendientes de aprobación: {plan.get('pending_approvals', 0)} (metaads approvals)")
     print("Modo:", "EJECUCIÓN REAL" if plan["executed"] else "SIMULACIÓN (añade --execute para aplicar las acciones AUTO)")
+    # Códigos de salida para cron/supervisor: 0 ok · 3 errores parciales · 4 acciones bloqueadas por salvaguardas
+    return {"errores_parciales": 3, "bloqueado": 4}.get(plan.get("status"), 0)
+
+
+def cmd_approvals(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="metaads approvals", description=(
+        "Bandeja de aprobaciones del autopiloto. Aprobar REGISTRA la decisión (quién y cuándo); el cambio de "
+        "presupuesto lo aplica la persona en Ads Manager. Activa además el enfriamiento de 48 h."))
+    ap.add_argument("action", nargs="?", default="list", choices=["list", "approve", "reject", "postpone", "history"])
+    ap.add_argument("id", nargs="?")
+    ap.add_argument("--by", help="Quién decide (obligatorio para aprobar/rechazar)")
+    ap.add_argument("--note", default="")
+    ap.add_argument("--account", help="config/account.json")
+    a = ap.parse_args(argv)
+    from meta_ads import config
+    from meta_ads.state import StateStore
+    try:
+        acc = config.load_account(a.account)
+        st = StateStore(acc.get("ad_account_id") or "sin_cuenta")
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    try:
+        if a.action == "list":
+            rows = st.proposals("pending")
+            if not rows:
+                print("No hay propuestas pendientes.")
+            for p in rows:
+                pl = p["payload"]
+                print(f"[{p['id']}] {p['day']} · {p['type']} · {p['object_name']}\n    {pl.get('proposal') or pl.get('why')}"
+                      f"\n    Motivo: {pl.get('reason', '')}")
+        elif a.action == "history":
+            for r in st.history(50):
+                print(f"{r['day']} · {r['type']} · {r['object_name']} · {r['result']}")
+        else:
+            if not a.id or not a.by:
+                print("ERROR: indica el ID de la propuesta y --by «nombre»", file=sys.stderr)
+                return 2
+            decision = {"approve": "approved", "reject": "rejected", "postpone": "postponed"}[a.action]
+            r = st.decide_proposal(a.id, decision, a.by, a.note)
+            print(f"Propuesta {r['id']} → {r['status']} por {r['decided_by']} ({r['decided_at']}).")
+            if decision == "approved":
+                print("Aplica ahora el cambio en Ads Manager. El autopiloto no propondrá otra subida en 48 h.")
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    finally:
+        st.close()
     return 0
 
 
@@ -204,6 +270,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_autopilot(rest)
     if cmd == "offer":
         return cmd_offer(rest)
+    if cmd == "approvals":
+        return cmd_approvals(rest)
     if cmd in ("report", "demo"):
         import command_center
         return command_center.main(rest + (["--demo"] if cmd == "demo" else []))

@@ -80,6 +80,27 @@ def reference_cpa(kpi: dict[str, Any], account_aov: float | None = None) -> floa
     return None
 
 
+Z_ONE_SIDED = {0.8: 0.8416, 0.85: 1.0364, 0.9: 1.2816, 0.95: 1.6449, 0.99: 2.3263}
+
+
+def poisson_bounds(n: float, confidence: float = 0.8) -> tuple[float, float]:
+    """Límites unilaterales aproximados (Anscombe) para un recuento de Poisson: (inferior, superior)."""
+    import math
+    z = Z_ONE_SIDED.get(round(confidence, 2), 0.8416)
+    n = max(0.0, n)
+    low = max(0.0, (math.sqrt(n) - z / 2) ** 2) if n > 0 else 0.0
+    high = (math.sqrt(n + 1) + z / 2) ** 2
+    return low, high
+
+
+def cpa_bounds(spend: float, conversions: float, confidence: float = 0.8) -> tuple[float | None, float | None]:
+    """(CPA optimista, CPA pesimista) al nivel de confianza dado. None si no se puede acotar."""
+    low_n, high_n = poisson_bounds(conversions, confidence)
+    optimistic = spend / high_n if high_n else None
+    pessimistic = spend / low_n if low_n > 0 else None
+    return optimistic, pessimistic
+
+
 @dataclass
 class Decision:
     action: str
@@ -98,6 +119,9 @@ def detect_fatigue(cur: Row, prev: Row | None, rules: dict, retargeting: bool = 
         signals.append(f"Frecuencia {cur.frequency:.2f} ≥ {freq_limit}" + (" (aprox.)" if cur.reach_approx else ""))
     if prev is None:
         return signals
+    min_impr, min_clicks = f.get("min_impressions", 0), f.get("min_clicks", 0)
+    if min(cur.impressions, prev.impressions) < min_impr or min(cur.link_clicks, prev.link_clicks) < min_clicks:
+        return signals          # poco volumen: las variaciones de CTR/CPM/CPA serían ruido
     ctr_ch = pct_change(cur.ctr_link, prev.ctr_link)
     if ctr_ch is not None and ctr_ch <= -f["ctr_drop_pct"]:
         signals.append(f"CTR link {ctr_ch:+.0f}% vs. periodo anterior")
@@ -128,6 +152,10 @@ def decide(cur: Row, prev: Row | None, kpi: dict, rules: dict, retargeting: bool
     def out(action: str, reasons: list[str], suggested: str, fat: bool | None = None) -> Decision:
         return Decision(action, reasons, is_fatigued if fat is None else fat, fatigue, suggested)
 
+    conf = float((rules.get("stats") or {}).get("confidence", 0.8))
+    max_cpa = float(kpi.get("max_cpa") or 0) or None          # CPA de equilibrio (AOV × margen)
+    cpa_opt, cpa_pess = cpa_bounds(cur.spend, cur.conversions, conf)
+
     # 1) Corte por gasto sin conversión
     if ref_cpa and cur.conversions == 0 and cur.spend >= ref_cpa * k["spend_multiple_no_conversion"]:
         return out(KILL, [f"Gasto {cur.spend:.2f} ≥ {k['spend_multiple_no_conversion']}× {cpa_label} "
@@ -145,12 +173,22 @@ def decide(cur: Row, prev: Row | None, kpi: dict, rules: dict, retargeting: bool
         enough_spend_to_judge = cur.spend >= ref_cpa * k["spend_multiple_for_cpa_kill"]
     else:  # sin CPA de referencia: exige volumen antes de juzgar eficiencia
         enough_spend_to_judge = cur.conversions >= 3 or cur.impressions >= md["min_impressions"] * 5
+
+    # 2b) Corte por pérdidas: incluso el CPA OPTIMISTA supera el CPA de equilibrio → cada venta pierde dinero.
+    #     Cierra la «zona muerta» entre escalar y cortar (antes un CPA 1,3× objetivo nunca se cortaba).
+    loss_mult = float(k.get("loss_spend_multiple", 2.0))
+    if max_cpa and cur.conversions and cpa_opt and cpa_opt > max_cpa and \
+            cur.spend >= (ref_cpa or max_cpa) * loss_mult:
+        return out(KILL, [f"Pierde dinero: CPA {cur.cpa:.2f} y, con {conf:.0%} de confianza, al menos {cpa_opt:.2f} "
+                          f"> CPA de equilibrio {max_cpa:.2f}"],
+                   "Pausar: cada conversión cuesta más de lo que deja. Reasignar al ganador e iterar la oferta/ángulo.")
     # 3) Corte por eficiencia
     if use_roas and enough_spend_to_judge and (cur.roas or 0) < target_roas * k["roas_fraction_of_target"]:
         return out(KILL, [f"ROAS {cur.roas or 0:.2f} < {k['roas_fraction_of_target']:.0%} del objetivo {target_roas}"],
                    "Pausar; si el CTR es bueno, revisar landing/oferta antes de descartar el ángulo.")
     if not use_roas and ref_cpa and cur.cpa and cur.cpa > ref_cpa * k["cpa_multiple_of_target"] \
-            and enough_spend_to_judge:
+            and enough_spend_to_judge and ((cpa_opt or 0) > ref_cpa
+                                           or cur.spend >= ref_cpa * float(k.get("max_spend_multiple_unproven", 5.0))):
         return out(KILL, [f"CPA {cur.cpa:.2f} > {k['cpa_multiple_of_target']}× {cpa_label} ({ref_cpa:.2f}) "
                           f"tras gastar ≥ {k['spend_multiple_for_cpa_kill']}× CPA"],
                    "Pausar y lanzar nueva iteración del concepto con otro hook.")
@@ -164,12 +202,25 @@ def decide(cur: Row, prev: Row | None, kpi: dict, rules: dict, retargeting: bool
         eff_txt = f"CPA {cur.cpa or 0:.2f} ≤ {s['cpa_multiple_of_target']}× {cpa_label} ({ref_cpa or 0:.2f})"
     blockers = []
     if efficient:
+        upper_mult = float(s.get("max_pessimistic_multiple", 1.15))
+        if use_roas:
+            low_n, _ = poisson_bounds(cur.conversions, conf)
+            roas_pess = (cur.roas or 0) * (low_n / cur.conversions) if cur.conversions else 0
+            if roas_pess < target_roas / upper_mult:
+                blockers.append(f"ROAS no concluyente: con {conf:.0%} de confianza podría ser {roas_pess:.2f}")
+        elif ref_cpa and (cpa_pess is None or cpa_pess > ref_cpa * upper_mult):
+            blockers.append(f"CPA no concluyente: con {conf:.0%} de confianza podría ser "
+                            f"{(cpa_pess or float('inf')):.2f} (> {upper_mult}× objetivo)")
         if cur.conversions < md["min_conversions_for_scale"]:
             blockers.append(f"solo {cur.conversions:.0f} conversiones (< {md['min_conversions_for_scale']})")
         if is_fatigued:
             blockers.append("fatiga")
         if cur.frequency > s["max_frequency"] and not retargeting:
             blockers.append(f"frecuencia {cur.frequency:.2f} > {s['max_frequency']}")
+        rtg_cap = float(s.get("max_frequency_retargeting", 4.0))
+        if retargeting and cur.frequency > rtg_cap:
+            blockers.append(f"retargeting con frecuencia {cur.frequency:.2f} > {rtg_cap}: audiencia saturada, más "
+                            "presupuesto no comprará más conversiones")
         if not blockers:
             return out(SCALE, [eff_txt, f"{cur.conversions:.0f} conversiones, frecuencia {cur.frequency:.2f}"],
                        f"Proponer +{s['budget_step_pct']}% de presupuesto (espera ≥ {s['min_hours_between_steps']} h "

@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Lint (pyflakes)
+        run: python -m pip install --quiet pyflakes && python -m pyflakes scripts tests integration .claude/hooks
+      - name: Tests
+        env:
+          META_ACCESS_TOKEN: ""
+        run: python -m unittest discover -s tests -v
+      - name: Smoke (doctor + demo)
+        run: |
+          python scripts/metaads.py doctor || true
+          python scripts/metaads.py demo --out "$RUNNER_TEMP/reports"

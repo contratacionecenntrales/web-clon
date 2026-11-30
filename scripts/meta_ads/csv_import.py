@@ -89,6 +89,23 @@ def _match_columns(headers: list[str]) -> dict[str, str]:
     return out
 
 
+def _detect_decimal(text: str, delimiter: str) -> str:
+    """Detecta el separador decimal mirando los VALORES (no solo el delimitador): '12,50' → coma; '12.50' → punto.
+
+    Evita multiplicar por 10/100 cifras de exports en español separados por comas o tabuladores.
+    """
+    sample = text[:20000]
+    comma = len(re.findall(r"(?<![\d.,])\d+,\d{1,2}(?![\d])", sample))
+    dot = len(re.findall(r"(?<![\d.,])\d+\.\d{1,2}(?![\d])", sample))
+    if delimiter == ",":
+        comma = len(re.findall(r'"\d[\d.]*,\d{1,2}"', sample))     # con coma como delimitador, la coma decimal va entre comillas
+    if comma > dot:
+        return ","
+    if dot > comma:
+        return "."
+    return "," if delimiter == ";" else "."
+
+
 def parse_number(s: Any, decimal: str = ".") -> float:
     if s is None:
         return 0.0
@@ -126,8 +143,7 @@ def read_csv_text(text: str, conversion_event: str = "purchase") -> list[dict[st
     if "spend" not in cols or "impressions" not in cols:
         raise ValueError("CSV no reconocido: faltan columnas de importe gastado e impresiones. "
                          f"Cabeceras encontradas: {headers[:12]}")
-    spanish = any(_key(h).startswith(("importe", "impresiones", "nombre")) for h in headers)
-    dec = "," if (spanish and dialect.delimiter == ";") else "."
+    dec = _detect_decimal(text, dialect.delimiter)
 
     conv_field = {"purchase": "purchases", "lead": "leads"}.get(conversion_event, "results")
     rows: list[dict[str, Any]] = []
@@ -220,7 +236,7 @@ def load_crm_any(text: str) -> list[dict[str, Any]]:
         cols = {f: next((h for h, k in norm.items() if k in cands), None) for f, cands in CRM_COLUMNS.items()}
         if not (cols["ad_id"] or cols["ad_name"]):
             raise ValueError("CRM: falta columna de anuncio (ad_name/anuncio/utm_content o ad_id)")
-        dec = "," if dialect.delimiter == ";" else "."
+        dec = _detect_decimal(t, dialect.delimiter)
         rows = []
         for raw in reader:
             r = {f: (raw.get(c) or "").strip() for f, c in cols.items() if c}

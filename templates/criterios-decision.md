@@ -4,6 +4,18 @@ Implementados en `scripts/meta_ads/rules.py`; los números viven en `config/deci
 (se pueden sobreescribir por cuenta en `config/account.json → decision_rules_overrides`).
 `CPA*` = CPA objetivo. Toda decisión que aumente gasto es una **propuesta** que aprueba un humano.
 
+## Rigor estadístico (nuevo)
+Las decisiones usan intervalos de Poisson sobre las conversiones (confianza 80 % unilateral, `stats.confidence`):
+- **Cortar por pérdidas**: si incluso el CPA optimista supera el **CPA de equilibrio** (AOV × margen) tras gastar 2× CPA.
+  Cierra la «zona muerta» (antes un CPA 1,3× objetivo que perdía dinero nunca se cortaba).
+- **Cortar por CPA alto**: CPA > 1,5× objetivo con gasto ≥ 3× CPA **y** el CPA optimista > objetivo; o gasto ≥ 5× CPA
+  aunque no sea concluyente (tope de pérdidas).
+- **Sin conversiones**: corte a 2,5× CPA (probabilidad de cortar por azar un anuncio en objetivo ≈ 8 %).
+- **Escalar**: CPA ≤ 1,0× objetivo **y** el CPA pesimista ≤ 1,15× objetivo (si no, «no concluyente»); ≥ 10 conversiones;
+  sin fatiga; frecuencia ≤ 2,5 (retargeting ≤ 4).
+- **Ganadores creativos**: test de proporciones con corrección de Holm-Bonferroni; el retargeting no se compara.
+- **Elasticidad**: ≥ 10 días y variación de gasto ≥ 15 %; si el intervalo es amplio → «no concluyente».
+
 ## Orden de evaluación (primera regla que se cumple gana)
 
 | # | Decisión | Condición (valores por defecto) | Acción |

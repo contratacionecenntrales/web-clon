@@ -1,4 +1,5 @@
 """Tests de la capa de integración para Jarvis (integration/jarvis_adapter.py)."""
+import datetime as dt
 import json
 import sys
 import tempfile
@@ -56,7 +57,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_rules_doctor_plan_validate(self):
         t = self.tools()
-        self.assertIn("kill", t.call("meta_ads_get_rules")["rules"])
+        self.assertIn("kill", t.call("meta_ads_get_rules")["thresholds"])
         d = t.call("meta_ads_doctor")
         self.assertTrue(d["ok"] and d["token_configured"])
         self.assertFalse(d["approval_callback_configured"])
@@ -83,10 +84,13 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(s["advanced"]["significant"])
         self.assertTrue(Path(r["report_files"]["html"]).exists())
         json.dumps(r, default=str)
-        full = t.call("meta_ads_analyze", {"current": json.loads((S / "insights_current.json").read_text()),
-                                           "detail": "full", "save_report": False})
-        self.assertIn("advanced", full["analysis"])
-        self.assertIsNone(full["report_files"])
+        small = t.call("meta_ads_analyze", {"current": json.loads((S / "insights_current.json").read_text()),
+                                            "limit": 2, "save_report": False})
+        self.assertEqual(len(small["summary"]["decisions"]), 2)
+        self.assertTrue(small["summary"]["truncated"])
+        self.assertIsNone(small["report_files"])
+        bad = t.call("meta_ads_analyze", {"current": "basura"})
+        self.assertEqual((bad["ok"], bad["error_code"], bad["retryable"]), (False, "invalid_input", False))
 
     def test_create_requires_platform_approval(self):
         spec = spec_with_assets()
@@ -103,7 +107,10 @@ class AdapterTests(unittest.TestCase):
         r = self.tools(approve=False).call("meta_ads_create_paused", {"spec": spec, "execute": True})
         self.assertEqual(r["status"], "RECHAZADO_POR_HUMANO")
         self.assertEqual(self.g.posts, [])
-        self.assertEqual(self.approvals[-1]["daily_budget_total"], 120)
+        summ = self.approvals[-1]["summary"]
+        self.assertEqual((summ["daily_budget_total"], summ["monthly_estimate"]), (120, 3648.0))
+        self.assertTrue(summ["ads"][0]["hook"] and summ["ads"][0]["link"].startswith("https://"))
+        self.assertEqual(len(self.approvals[-1]["spec_hash"]), 16)
         # callback que devuelve algo "truthy" pero no True no aprueba
         t = MetaAdsTools(approval_callback=lambda req: "sí", account=dict(ACC, ad_account_id="act_1"),
                          reports_dir=self.tmp.name, client_factory=self.factory)
@@ -130,19 +137,39 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(r["ok"] and len(r["hooks"]) == 5 and r["grand_slam_score"] > 0)
         self.assertFalse(self.tools().call("meta_ads_offer_lab", {})["ok"])
         acc = dict(ACC, ad_account_id="act_1", offer=offer,
-                   autopilot={"enabled": True, "auto_pause": True, "auto_create_iterations": False,
-                              "max_data_age_days": 400})
-        t = MetaAdsTools(account=acc, reports_dir=self.tmp.name, client_factory=self.factory)
+                   autopilot={"enabled": True, "auto_pause": True, "auto_create_iterations": False})
+        t = MetaAdsTools(account=acc, reports_dir=self.tmp.name, client_factory=self.factory,
+                         state_dir=self.tmp.name, allow_autopilot_execute=True)
         cur = json.loads((S / "insights_current.json").read_text())
+        yday = (dt.date.today() - dt.timedelta(days=1)).isoformat()
+        for r in cur:                                   # datos «de ayer» para que la prueba no caduque con el tiempo
+            r["date_stop"] = yday
         sim = t.call("meta_ads_autopilot", {"current": cur})
+        denied = MetaAdsTools(account=acc, reports_dir=self.tmp.name, client_factory=self.factory,
+                              state_dir=self.tmp.name).call("meta_ads_autopilot", {"execute": True})
+        self.assertEqual((denied["ok"], denied["error_code"]), (False, "not_allowed"))   # el modelo no puede ejecutar
         self.assertTrue(sim["ok"], sim)
         self.assertFalse(sim["executed"])
         self.assertEqual(self.g.posts, [])
         auto = [x for x in sim["actions"] if x["mode"] == "AUTO"]
         self.assertTrue(auto and all(x["type"] == "PAUSE" for x in auto))
-        real = t.call("meta_ads_autopilot", {"current": cur, "execute": True})
+        real = t.call("meta_ads_autopilot", {"current": [{"ad_id": "x", "spend": "99999"}], "execute": True})
+        self.assertTrue(real["ok"], real)
         self.assertTrue(real["executed"])
-        self.assertTrue(self.g.posts and all(p["params"] == {"status": "PAUSED"} for p in self.g.posts))
+        self.assertTrue(any("/insights" in u for u in self.g.gets))         # ejecución real: datos de Meta, no del modelo
+        self.assertTrue(all(p["params"] == {"status": "PAUSED"} for p in self.g.posts))
+        again = t.call("meta_ads_autopilot", {"execute": True})
+        self.assertTrue(any("idempotencia" in g for g in again["gates"]))   # no repite el mismo día
+        appr = t.call("meta_ads_list_approvals", {})
+        self.assertTrue(appr["ok"])
+        if appr["proposals"]:
+            pid = appr["proposals"][0]["id"]
+            self.assertEqual(t.decide_approval(pid, "approved", "Ana")["status"], "approved")
+            with self.assertRaises(ValueError):
+                t.decide_approval(pid, "approved", "Ana")                    # no se decide dos veces
+        self.assertTrue(t.call("meta_ads_history", {})["ok"])
+        lf = t.call("meta_ads_lead_followup", {"offer": offer})
+        self.assertTrue(lf["ok"] and lf["form"]["questions"] and len(lf["followup"]["sequence"]) == 5)
 
     def test_fetch_and_analyze(self):
         r = self.tools().call("meta_ads_fetch_and_analyze", {"last_days": 7, "raw_dir": self.tmp.name})

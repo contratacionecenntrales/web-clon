@@ -39,6 +39,12 @@ MAX_BODY = 30 * 1024 * 1024
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_.\-]+\.(html|md|json)$")
 
 
+def _eur(v: float, cur: str) -> str:
+    """1234.5 → '1.234,50 EUR' (formato es-ES) sin tocar la puntuación de la frase."""
+    txt = f"{float(v):,.2f}".replace(",", "§").replace(".", ",").replace("§", ".")
+    return f"{txt} {cur}".strip()
+
+
 class ApiError(Exception):
     def __init__(self, message: str, status: int = 400):
         super().__init__(message)
@@ -49,10 +55,13 @@ class App:
     """Estado y lógica de la app (independiente del transporte HTTP para poder testearla)."""
 
     def __init__(self, reports_dir: Path | None = None, specs_dir: Path | None = None,
-                 account_path: Path | None = None, client_factory: Callable[..., MetaAdsClient] | None = None):
+                 account_path: Path | None = None, client_factory: Callable[..., MetaAdsClient] | None = None,
+                 raw_dir: Path | None = None, state_dir: Path | None = None):
         self.reports_dir = Path(reports_dir or config.REPORTS_DIR)
         self.specs_dir = Path(specs_dir or config.SPECS_DIR)
         self.account_path = Path(account_path or config.ACCOUNT_PATH)
+        self.raw_dir = Path(raw_dir or config.RAW_DIR)
+        self.state_dir = Path(state_dir) if state_dir else None
         self.client_factory = client_factory or (lambda **kw: MetaAdsClient(**kw))
         self.csrf = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
@@ -144,6 +153,77 @@ class App:
                 "period": a.get("period"), "kpis": a.get("kpis"), "advanced": a.get("advanced"),
                 "reference_cpa": a.get("reference_cpa")}
 
+    # ------------------------------------------------------------------ «Hoy», aprobaciones e historial
+    def _state(self):
+        from .state import StateStore
+        acc = self.account()
+        aid = acc.get("ad_account_id")
+        if not aid:
+            return None
+        return StateStore(aid, (self.state_dir / f"{aid}.db") if self.state_dir else None)
+
+    def today(self) -> dict[str, Any]:
+        """Qué hacer hoy: tarjetas de acción ordenadas por euros en juego, a partir del último informe."""
+        files = sorted(self.reports_dir.glob("analysis_*.json"), key=lambda p: p.stat().st_mtime, reverse=True) \
+            if self.reports_dir.exists() else []
+        st = self._state()
+        pending = st.proposals("pending") if st else []
+        if st:
+            st.close()
+        if not files:
+            return {"has_report": False, "cards": [], "pending": len(pending)}
+        a = json.loads(files[0].read_text(encoding="utf-8"))
+        cur = a["account"].get("currency") or ""
+        cards = []
+        for i in a["items"]:
+            name, spend = i["name"], i["spend"]
+            if i["decision"] == "PAUSAR":
+                txt = (f"Lleva {_eur(spend, cur)} gastados sin ninguna conversión" if not i["conversions"] else
+                       f"Cada conversión cuesta {_eur(i['cpa'], cur)}: por encima de lo rentable")
+                cards.append({"kind": "pause", "title": f"Pausa «{name}»", "why": txt, "euros": spend,
+                              "how": "Ads Manager → anuncio → Desactivar (o deja que el autopiloto lo pause)"})
+            elif i["decision"] == "ESCALAR":
+                cards.append({"kind": "scale", "title": f"Sube un 20 % «{i.get('adset_name') or name}»",
+                              "why": f"«{name}» consigue conversiones a {_eur(i['cpa'] or 0, cur)}, por debajo del "
+                                     "objetivo y con datos suficientes",
+                              "euros": spend * 0.2, "how": "Aprueba la propuesta y aplica el cambio en Ads Manager"})
+            elif i["decision"] == "ITERAR":
+                cards.append({"kind": "iterate", "title": f"Prueba hooks nuevos para «{name}»",
+                              "why": "; ".join(i["reasons"])[:160], "euros": spend * 0.1,
+                              "how": "El autopiloto puede crearlos en pausa con copies de la oferta"})
+        cards.sort(key=lambda c: -c["euros"])
+        alerts = [x for x in a["alerts"] if x["level"] in ("critical", "serious")][:3]
+        k = a["kpis"]
+        return {"has_report": True, "report": files[0].name.replace("analysis_", "command-center_").replace(".json", ".html"),
+                "period": a["period"], "currency": cur, "cards": cards[:5], "alerts": alerts, "pending": len(pending),
+                "kpis": {x: k[x] for x in ("spend", "conversions", "cpa", "roas")}}
+
+    def approvals(self) -> dict[str, Any]:
+        st = self._state()
+        if not st:
+            return {"configured": False, "pending": [], "decided": []}
+        try:
+            return {"configured": True, "pending": st.proposals("pending", 100),
+                    "decided": [p for p in st.proposals(None, 60) if p["status"] != "pending"][:30],
+                    "history": st.history(30)}
+        finally:
+            st.close()
+
+    def decide(self, body: dict[str, Any]) -> dict[str, Any]:
+        by = str(body.get("by") or "").strip()
+        if len(by) < 2:
+            raise ApiError("Escribe tu nombre para dejar constancia de quién decide")
+        st = self._state()
+        if not st:
+            raise ApiError("Configura ad_account_id en Configuración")
+        try:
+            return {"proposal": st.decide_proposal(str(body.get("id") or ""), str(body.get("decision") or ""), by,
+                                                   str(body.get("note") or ""))}
+        except ValueError as e:
+            raise ApiError(str(e)) from None
+        finally:
+            st.close()
+
     def get_account(self) -> dict[str, Any]:
         if self.account_path.exists():
             return {"exists": True, "account": json.loads(self.account_path.read_text(encoding="utf-8"))}
@@ -187,7 +267,7 @@ class App:
             since, until = resolve_period(last, None, None)
             client = self.client_factory(dry_run=False)
             paths = do_fetch(client, account_id, since, until, level="ad", compare=True, daily=True,
-                             with_status=True, out_dir=config.RAW_DIR, breakdowns=True)
+                             with_status=True, out_dir=self.raw_dir, breakdowns=True)
         except (ValueError, MetaAPIError) as e:
             raise ApiError(f"Meta API: {e}", 502) from None
         load = lambda k: json.loads(Path(paths[k]).read_text(encoding="utf-8")) if k in paths else None  # noqa: E731
@@ -262,9 +342,10 @@ class App:
 
 def make_handler(app: App, allowed_hosts: set[str]):
     routes_get = {"/api/status": app.status, "/api/reports": app.list_reports, "/api/account": app.get_account,
-                  "/api/sample": app.sample}
+                  "/api/sample": app.sample, "/api/today": app.today, "/api/approvals": app.approvals}
     routes_post = {"/api/report": app.report, "/api/fetch": app.fetch, "/api/plan": app.plan,
-                   "/api/validate": app.validate, "/api/create": app.create, "/api/account": app.save_account}
+                   "/api/validate": app.validate, "/api/create": app.create, "/api/account": app.save_account,
+                   "/api/approvals/decide": app.decide}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "MetaAdsCommandCenter/1.0"

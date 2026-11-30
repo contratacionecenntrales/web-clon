@@ -13,7 +13,7 @@ from pathlib import Path
 from common import EXAMPLE_SPEC, ROOT
 
 CLI = [sys.executable, str(ROOT / "scripts" / "metaads.py")]
-ENV = {**os.environ, "META_ACCESS_TOKEN": "", "PYTHONIOENCODING": "utf-8"}
+ENV = {**os.environ, "META_ACCESS_TOKEN": "", "PYTHONIOENCODING": "utf-8"}   # incluye META_ADS_*_DIR temporales
 
 
 def run(*args, cwd=ROOT):

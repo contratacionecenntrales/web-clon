@@ -6,17 +6,21 @@
     "min_conversions_for_scale": 10
   },
   "kill": {
-    "spend_multiple_no_conversion": 2.0,
+    "spend_multiple_no_conversion": 2.5,
     "cpa_multiple_of_target": 1.5,
     "spend_multiple_for_cpa_kill": 3.0,
-    "roas_fraction_of_target": 0.6
+    "roas_fraction_of_target": 0.6,
+    "loss_spend_multiple": 2.0,
+    "max_spend_multiple_unproven": 5.0
   },
   "scale": {
-    "cpa_multiple_of_target": 0.8,
+    "cpa_multiple_of_target": 1.0,
     "roas_multiple_of_target": 1.25,
     "max_frequency": 2.5,
     "budget_step_pct": 20,
-    "min_hours_between_steps": 48
+    "min_hours_between_steps": 48,
+    "max_pessimistic_multiple": 1.15,
+    "max_frequency_retargeting": 4.0
   },
   "iterate": {
     "min_ctr_link_pct": 0.8,
@@ -31,7 +35,9 @@
     "cpm_rise_pct": 20,
     "cpa_rise_pct": 30,
     "hook_rate_drop_pct": 20,
-    "signals_required": 2
+    "signals_required": 2,
+    "min_impressions": 5000,
+    "min_clicks": 100
   },
   "benchmarks": {
     "_doc": "Referencias orientativas de ecommerce para detectar el paso débil del embudo (ajústalas a tu cuenta). Tasas en %.",
@@ -42,7 +48,13 @@
     "lead_from_lpv_pct": 8,
     "min_clicks_for_confidence": 30,
     "confidence_level": 0.95,
-    "elasticity_min_days": 5,
-    "elasticity_threshold": 0.3
+    "elasticity_min_days": 10,
+    "elasticity_threshold": 0.3,
+    "elasticity_min_spend_cv": 0.15
+  },
+  "stats": {
+    "_doc": "Nivel de confianza unilateral para cortar/escalar con intervalos de Poisson sobre las conversiones (0.8 recomendado). Con 2.5× CPA sin conversiones, la probabilidad de cortar por azar un anuncio que está en objetivo es e^-2.5 ≈ 8 %.",
+    "confidence": 0.8,
+    "multiple_comparisons": "holm"
   }
 }

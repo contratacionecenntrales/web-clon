@@ -180,12 +180,12 @@ def _spec_for(brief: dict, btype: str, camp: dict, eco: dict, approved_total: fl
     campaign: dict[str, Any] = {
         "name": f"{obj}_{camp['stage']}_{market}_{product}_{date}", "objective": OBJECTIVE[btype],
         "status": "PAUSED", "special_ad_categories": brief.get("special_ad_categories") or [], "buying_type": "AUCTION",
-        "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
     }
     if campaign["special_ad_categories"]:
         campaign["special_ad_category_country"] = [country]
     if camp["budget_type"] == "CAMPAIGN":
         campaign["daily_budget"] = camp["daily_budget"]
+        campaign["bid_strategy"] = "LOWEST_COST_WITHOUT_CAP"   # solo válido con presupuesto de campaña
     instant_form = btype == "leads" and str(brief.get("lead_mode", "instant_form")) == "instant_form"
     form_id = str(brief.get("lead_gen_form_id") or "") or None
     offer = brief.get("offer") if isinstance(brief.get("offer"), dict) and brief["offer"].get("dream_outcome") else None

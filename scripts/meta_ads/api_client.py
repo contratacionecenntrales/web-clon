@@ -19,10 +19,14 @@ from pathlib import Path
 from typing import Any, Callable
 
 DEFAULT_GRAPH = "https://graph.facebook.com"
-DEFAULT_VERSION = "v24.0"
+DEFAULT_VERSION = "v25.0"
+# Fecha de publicación aproximada de cada versión (para avisar cuando se acerca su retirada: ~12-24 meses).
+VERSION_RELEASED = {"v22.0": "2025-01-21", "v23.0": "2025-05-29", "v24.0": "2025-10-08", "v25.0": "2026-02-18"}
+DEFAULT_ATTRIBUTION = ["7d_click", "1d_view"]   # explícita: desde 2026 las ventanas 7d/28d_view no devuelven datos
 SAFE_STATUSES = {"PAUSED"}
-RATE_LIMIT_CODES = {4, 17, 32, 613, 80000, 80003, 80004, 80014}
-TRANSIENT_CODES = {1, 2}
+RATE_LIMIT_CODES = {4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004, 80005, 80006, 80008, 80009, 80014}
+TRANSIENT_CODES = {2}            # el código 1 suele ser «reduce la cantidad de datos»: reintentar no sirve
+VERSION_ERROR_CODES = {2635}     # versión de API retirada
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -51,6 +55,54 @@ def load_dotenv(path: str | Path | None = None) -> None:
                 os.environ.setdefault(k.strip(), v)
 
 
+def _max_usage(usage: Any) -> float:
+    """Mayor porcentaje de uso en cualquier cabecera de Meta (estructuras anidadas incluidas)."""
+    best = 0.0
+    if isinstance(usage, dict):
+        for k, v in usage.items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and k in (
+                    "call_count", "total_cputime", "total_time", "acc_id_util_pct", "app_id_util_pct"):
+                best = max(best, float(v))
+            else:
+                best = max(best, _max_usage(v))
+    elif isinstance(usage, list):
+        for v in usage:
+            best = max(best, _max_usage(v))
+    return best
+
+
+def _regain_minutes(headers: Any) -> int:
+    """estimated_time_to_regain_access (minutos) de las cabeceras de uso, si Meta lo indica."""
+    found = 0
+    for h in ("x-business-use-case-usage", "x-ad-account-usage"):
+        raw = headers.get(h) if headers else None
+        if not raw:
+            continue
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            continue
+        stack = [data]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, dict):
+                v = x.get("estimated_time_to_regain_access")
+                if isinstance(v, (int, float)):
+                    found = max(found, int(v))
+                stack.extend(x.values())
+            elif isinstance(x, list):
+                stack.extend(x)
+    return found
+
+
+def version_age_days(version: str, today: Any = None) -> int | None:
+    import datetime as _dt
+    rel = VERSION_RELEASED.get(version)
+    if not rel:
+        return None
+    return ((today or _dt.date.today()) - _dt.date.fromisoformat(rel)).days
+
+
 def _redact(text: str) -> str:
     return re.sub(r"access_token=[^&\s\"']+", "access_token=***", text)
 
@@ -66,6 +118,7 @@ class MetaAdsClient:
         self.sleep = sleep
         self.timeout = timeout
         self.log: list[dict[str, Any]] = []      # peticiones de escritura (dry-run o reales)
+        self.usage: dict[str, Any] = {}
         self.created: list[dict[str, str]] = []  # objetos creados de verdad (para informe/rollback manual)
         if not re.fullmatch(r"v\d+\.\d+", self.version):
             raise MetaAPIError(f"META_API_VERSION no válida: {self.version!r} (formato vNN.N)")
@@ -82,11 +135,19 @@ class MetaAdsClient:
                 if v is not None}
 
     def _open(self, req: urllib.request.Request) -> dict[str, Any]:
-        """Ejecuta con reintentos ante rate limit / errores transitorios. Devuelve JSON."""
+        """Ejecuta con reintentos. Devuelve JSON.
+
+        Escrituras (POST): SOLO se reintentan ante rate limit explícito de Meta (la petición no se procesó). Ante
+        5xx, timeout o error de red NO se reintentan: Meta pudo haber creado el objeto y reintentar duplicaría
+        campañas/anuncios. Se lanza el error para que el llamante verifique antes de repetir.
+        """
+        is_write = req.get_method() != "GET"
         last: MetaAPIError | None = None
         for attempt in range(5):
+            wait = min(60, 2 ** attempt * 3)
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    self._track_usage(resp.headers)
                     body = resp.read().decode()
                     return json.loads(body) if body else {}
             except urllib.error.HTTPError as e:
@@ -96,18 +157,48 @@ class MetaAdsClient:
                 except ValueError:
                     err = {}
                 code, sub = err.get("code"), err.get("error_subcode")
-                last = MetaAPIError(f"HTTP {e.code} · {err.get('type', '')} {code}/{sub}: "
-                                    f"{err.get('error_user_msg') or err.get('message') or body[:300]}",
+                msg = err.get("error_user_msg") or err.get("message") or body[:300]
+                if code in VERSION_ERROR_CODES or "deprecated" in str(msg).lower() and "version" in str(msg).lower():
+                    raise MetaAPIError(f"Versión de API {self.version} retirada por Meta: define META_API_VERSION con una "
+                                       f"versión vigente. Detalle: {msg}", e.code, code, sub) from None
+                last = MetaAPIError(f"HTTP {e.code} · {err.get('type', '')} {code}/{sub}: {msg}",
                                     e.code, code, sub, err.get("fbtrace_id"))
-                retryable = code in RATE_LIMIT_CODES or code in TRANSIENT_CODES or e.code in (429, 500, 502, 503, 504)
+                rate_limited = code in RATE_LIMIT_CODES or e.code == 429
+                transient = code in TRANSIENT_CODES or err.get("is_transient") is True or e.code in (500, 502, 503, 504)
+                retryable = rate_limited or (transient and not is_write)
                 if not retryable or attempt == 4:
+                    if is_write and transient and not rate_limited:
+                        last = MetaAPIError(f"{last} — ESCRITURA AMBIGUA: Meta pudo haberla aplicado; verifica en la "
+                                            "cuenta antes de repetir (no se reintenta para no duplicar)", e.code, code, sub)
                     raise last from None
+                eta = _regain_minutes(e.headers)
+                if eta:
+                    wait = min(300, eta * 60)
             except (urllib.error.URLError, TimeoutError) as e:
                 last = MetaAPIError(f"Error de red: {_redact(str(getattr(e, 'reason', e)))}")
+                if is_write:
+                    raise MetaAPIError(f"{last} — ESCRITURA AMBIGUA: verifica en la cuenta antes de repetir") from None
                 if attempt == 4:
                     raise last from None
-            self.sleep(min(60, 2 ** attempt * 3))
+            self.sleep(wait)
         raise last or MetaAPIError("Reintentos agotados")
+
+    def _track_usage(self, headers: Any) -> None:
+        """Lee las cabeceras de uso de Meta y frena preventivamente por encima del 75 %."""
+        self.usage = {}
+        for h in ("x-business-use-case-usage", "x-ad-account-usage", "x-app-usage", "x-fb-ads-insights-throttle"):
+            raw = headers.get(h) if headers else None
+            if not raw:
+                continue
+            try:
+                self.usage[h] = json.loads(raw)
+            except ValueError:
+                continue
+        peak = _max_usage(self.usage)
+        if peak >= 90:
+            self.sleep(30)
+        elif peak >= 75:
+            self.sleep(5)
 
     def _request(self, method: str, path: str, params: dict[str, Any]) -> dict[str, Any]:
         if method == "POST" and self.dry_run:
@@ -157,12 +248,14 @@ class MetaAdsClient:
         return self.get_all("me/adaccounts", fields="id,name,currency,timezone_name,account_status", limit=100)
 
     def insights(self, account_id: str, since: str, until: str, level: str = "ad",
-                 time_increment: int | str | None = None, breakdowns: str | None = None) -> list[dict[str, Any]]:
+                 time_increment: int | str | None = None, breakdowns: str | None = None,
+                 attribution: list[str] | None = None) -> list[dict[str, Any]]:
         if not re.fullmatch(r"act_\d+", account_id):
             raise MetaAPIError(f"account_id no válido: {account_id!r} (formato act_123)")
         params: dict[str, Any] = {
             "level": level, "fields": ",".join(self.INSIGHT_FIELDS),
             "time_range": {"since": since, "until": until}, "limit": 500,
+            "action_attribution_windows": list(attribution or DEFAULT_ATTRIBUTION),
         }
         if time_increment:
             params["time_increment"] = time_increment
@@ -171,8 +264,10 @@ class MetaAdsClient:
                 raise MetaAPIError(f"breakdowns no válido: {breakdowns!r}")
             params["breakdowns"] = breakdowns
         rows = self.get_all(f"{account_id}/insights", **params)
+        win = ",".join(attribution or DEFAULT_ATTRIBUTION)
         for r in rows:
             r["level"] = level
+            r["_attribution"] = win        # metadato: con qué ventana se calculó (para comparar periodos)
         return rows
 
     def statuses(self, account_id: str, level: str = "ad") -> dict[str, str]:

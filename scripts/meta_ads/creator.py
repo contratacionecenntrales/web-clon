@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import json
 from typing import Any
 
 from .api_client import MetaAdsClient, MetaAPIError
@@ -61,6 +60,10 @@ def build_campaign_payload(spec: dict) -> dict:
     for b in ("daily_budget", "lifetime_budget"):
         if camp.get(b):
             p[b] = to_minor(camp[b], cur)
+    if not (camp.get("daily_budget") or camp.get("lifetime_budget")):
+        p.pop("bid_strategy", None)   # en ABO la estrategia de puja va en cada ad set (Meta da error 100 en campaña)
+        if "is_adset_budget_sharing_enabled" in camp:
+            p["is_adset_budget_sharing_enabled"] = bool(camp["is_adset_budget_sharing_enabled"])
     return p
 
 
@@ -146,23 +149,44 @@ def clone_ad_with_new_copy(client: MetaAdsClient, account_id: str, source_ad_id:
     """
     src = client.get(source_ad_id, fields="id,name,adset_id,creative{object_story_spec,url_tags}")
     creative = src.get("creative") or {}
-    story = json.loads(json.dumps(creative.get("object_story_spec") or {}))
-    if not story:
-        raise MetaAPIError(f"El anuncio {source_ad_id} no tiene object_story_spec clonable (¿anuncio dinámico/catálogo?)")
-    if "video_data" in story:
-        vd = story["video_data"]
-        vd["message"] = copy["primary_text"]
-        vd["title"] = copy["headline"]
+    src_story = creative.get("object_story_spec") or {}
+    if not src_story or creative.get("asset_feed_spec") or src_story.get("template_data"):
+        raise MetaAPIError(f"El anuncio {source_ad_id} no es clonable con copy nuevo (publicación existente, dinámico, "
+                           "catálogo o asset_feed_spec): crea la iteración desde el spec con su asset")
+    # Se RECONSTRUYE la creatividad con los campos mínimos (no se reenvía lo leído): evita campos obsoletos
+    # (instagram_actor_id), URLs temporales de fbcdn y combinaciones inválidas (image_url + image_hash).
+    story: dict[str, Any] = {"page_id": src_story.get("page_id")}
+    ig = src_story.get("instagram_user_id") or src_story.get("instagram_actor_id")
+    if ig:
+        story["instagram_user_id"] = ig
+    if not story["page_id"]:
+        raise MetaAPIError(f"El anuncio {source_ad_id} no tiene page_id en su creatividad")
+    if "video_data" in src_story:
+        vd_src = src_story["video_data"]
+        vd: dict[str, Any] = {"video_id": vd_src.get("video_id"), "message": copy["primary_text"],
+                              "title": copy["headline"], "call_to_action": vd_src.get("call_to_action")}
+        if vd_src.get("image_hash"):
+            vd["image_hash"] = vd_src["image_hash"]
+        elif vd_src.get("image_url"):
+            vd["image_url"] = vd_src["image_url"]
+        else:
+            raise MetaAPIError("El vídeo original no tiene miniatura (image_hash/image_url) reutilizable")
         if copy.get("description"):
             vd["link_description"] = copy["description"]
-    elif "link_data" in story:
-        ld = story["link_data"]
-        ld["message"] = copy["primary_text"]
-        ld["name"] = copy["headline"]
+        story["video_data"] = {k: v for k, v in vd.items() if v}
+    elif "link_data" in src_story and not src_story["link_data"].get("child_attachments"):
+        ld_src = src_story["link_data"]
+        ld: dict[str, Any] = {"link": ld_src.get("link"), "message": copy["primary_text"], "name": copy["headline"],
+                              "call_to_action": ld_src.get("call_to_action")}
+        if ld_src.get("image_hash"):
+            ld["image_hash"] = ld_src["image_hash"]
+        elif ld_src.get("picture"):
+            ld["picture"] = ld_src["picture"]
         if copy.get("description"):
             ld["description"] = copy["description"]
+        story["link_data"] = {k: v for k, v in ld.items() if v}
     else:
-        raise MetaAPIError("Formato de creatividad no soportado para clonar (solo video_data o link_data)")
+        raise MetaAPIError("Formato no soportado para clonar (solo vídeo o imagen simple; carrusel vía spec/MCP)")
     payload: dict[str, Any] = {"name": f"{new_name}_CR", "object_story_spec": story}
     if creative.get("url_tags"):
         payload["url_tags"] = creative["url_tags"]

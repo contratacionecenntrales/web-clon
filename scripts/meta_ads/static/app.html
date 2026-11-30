@@ -7,13 +7,13 @@
 <title>Meta Ads Command Center</title>
 <style>
 :root{color-scheme:light;--bg:#f6f6f4;--surface:#fff;--surface2:#fafaf8;--border:#e3e3df;--text:#191919;--text2:#666;
---accent:#257de0;--accent-ink:#fff;--good:#0a7d1d;--good-bg:#e5f4e7;--bad:#c22f30;--bad-bg:#fbe9e9;--warn:#8a5a00;--warn-bg:#fff4d6;
+--accent:#1a68c4;--accent-ink:#fff;--good:#0a7d1d;--good-bg:#e5f4e7;--bad:#c22f30;--bad-bg:#fbe9e9;--warn:#8a5a00;--warn-bg:#fff4d6;
 --info-bg:#eaf2fd;--focus:#257de0}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111;--surface:#191919;--surface2:#1f1f1f;
---border:#2c2c2c;--text:#efefef;--text2:#9c9c9c;--accent:#338ced;--good:#3fc256;--good-bg:#11301a;--bad:#eb6263;--bad-bg:#3a1717;
+--border:#2c2c2c;--text:#efefef;--text2:#a8a8a8;--accent:#1a68c4;--good:#3fc256;--good-bg:#11301a;--bad:#eb6263;--bad-bg:#3a1717;
 --warn:#f2c25b;--warn-bg:#352a0e;--info-bg:#132438}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#111;--surface:#191919;--surface2:#1f1f1f;--border:#2c2c2c;--text:#efefef;--text2:#9c9c9c;
---accent:#338ced;--good:#3fc256;--good-bg:#11301a;--bad:#eb6263;--bad-bg:#3a1717;--warn:#f2c25b;--warn-bg:#352a0e;--info-bg:#132438}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111;--surface:#191919;--surface2:#1f1f1f;--border:#2c2c2c;--text:#efefef;--text2:#a8a8a8;
+--accent:#1a68c4;--good:#3fc256;--good-bg:#11301a;--bad:#eb6263;--bad-bg:#3a1717;--warn:#f2c25b;--warn-bg:#352a0e;--info-bg:#132438}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
@@ -70,8 +70,9 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
 <body>
 <header><div class="bar">
   <div class="brand">Meta Ads Command Center<small>Human-in-the-loop · todo se crea en PAUSED</small></div>
-  <nav role="tablist">
-    <button role="tab" data-view="panel" aria-selected="true">Panel</button>
+  <nav role="tablist" aria-label="Secciones">
+    <button role="tab" id="tab-today" aria-controls="view-today" data-view="today" aria-selected="true">Hoy <span id="pendingBadge" class="pill hidden" aria-label="propuestas pendientes"></span></button>
+    <button role="tab" data-view="panel" aria-selected="false">Panel</button>
     <button role="tab" data-view="advanced" aria-selected="false">Métricas avanzadas</button>
     <button role="tab" data-view="planner" aria-selected="false">Planificador</button>
     <button role="tab" data-view="campaign" aria-selected="false">Validar y crear</button>
@@ -81,8 +82,20 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
 </div></header>
 
 <main>
+<!-- ============================ HOY ============================ -->
+<section id="view-today" role="tabpanel" aria-labelledby="tab-today">
+  <h1>Qué hacer hoy</h1>
+  <p class="lead">Las acciones más importantes de tu cuenta, ordenadas por dinero en juego, y las propuestas del autopiloto que esperan tu decisión.</p>
+  <div id="todayBody" aria-live="polite"><p class="muted">Cargando…</p></div>
+  <div class="card"><h2>Propuestas pendientes de tu aprobación</h2>
+    <p class="muted">Aprobar deja constancia de quién y cuándo; el cambio de presupuesto lo aplicas en Ads Manager. El autopiloto no volverá a proponer subir ese conjunto en 48 h.</p>
+    <div class="field" style="max-width:320px"><label for="approverName">Tu nombre (obligatorio para decidir)</label><input id="approverName" autocomplete="name"></div>
+    <div id="approvalsList" aria-live="polite" class="muted">Cargando…</div></div>
+  <div class="card"><h2>Historial del autopiloto</h2><div id="historyList" class="muted tablewrap">Sin actividad todavía.</div></div>
+</section>
+
 <!-- ============================ PANEL ============================ -->
-<section id="view-panel">
+<section id="view-panel" role="tabpanel" class="hidden">
   <h1>Panel de rendimiento</h1>
   <p class="lead">Genera el dashboard con datos reales: desde Meta (si hay token), desde archivos exportados (JSON del MCP/API o CSV de Ads Manager) o prueba con datos de ejemplo.</p>
   <div class="grid2">
@@ -103,12 +116,12 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
       <p class="muted" style="margin-top:10px">Con el MCP oficial en Claude Code usa <code>/command-center</code>: el analista guarda los datos en <code>data/raw/</code> y puedes subirlos aquí.</p>
     </div>
   </div>
-  <div id="reportResult"></div>
+  <div id="reportResult" aria-live="polite"></div>
   <div class="card"><h2>Informes generados</h2><div id="reportsList" class="tablewrap muted">Cargando…</div></div>
 </section>
 
 <!-- ============================ ADVANCED ============================ -->
-<section id="view-advanced" class="hidden">
+<section id="view-advanced" role="tabpanel" class="hidden">
   <h1>Métricas avanzadas</h1>
   <p class="lead">Rentabilidad real (POAS), embudo con benchmarks, proyección del mes, rendimiento por ángulo/formato/hook, confianza estadística, elasticidad del escalado, retención de video, concentración y desgloses.</p>
   <div class="card row" style="justify-content:space-between">
@@ -120,7 +133,7 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
 </section>
 
 <!-- ============================ PLANNER ============================ -->
-<section id="view-planner" class="hidden">
+<section id="view-planner" role="tabpanel" class="hidden">
   <h1>Planificador estratégico</h1>
   <p class="lead">De la unidad económica a la arquitectura de campaña y un spec en PAUSED. Los copies quedan como PENDIENTE para el agente creativo.</p>
   <form id="planForm" class="card" novalidate>
@@ -148,7 +161,7 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
 </section>
 
 <!-- ============================ CAMPAIGN ============================ -->
-<section id="view-campaign" class="hidden">
+<section id="view-campaign" role="tabpanel" class="hidden">
   <h1>Validar y crear campaña (en PAUSA)</h1>
   <p class="lead">Pega o edita el campaign spec. Flujo: Validar → Resumen → Dry-run → Crear en PAUSA (requiere token y frase de confirmación). Nada se activa.</p>
   <div class="grid2">
@@ -174,7 +187,7 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
 </section>
 
 <!-- ============================ SETTINGS ============================ -->
-<section id="view-settings" class="hidden">
+<section id="view-settings" role="tabpanel" class="hidden">
   <h1>Configuración</h1>
   <p class="lead">Estado del sistema y configuración de la cuenta (<code>config/account.json</code>). El token nunca se muestra ni se guarda aquí: va en <code>.env</code>.</p>
   <div class="grid2">
@@ -215,14 +228,23 @@ async function busy(btn, fn) {
 
 /* ---------------- navegación ---------------- */
 function show(view) {
-  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
+  document.querySelectorAll("nav button").forEach(b => { const on = b.dataset.view === view;
+    b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; b.setAttribute("aria-controls", "view-" + b.dataset.view); });
   document.querySelectorAll("main > section").forEach(s => s.classList.toggle("hidden", s.id !== "view-" + view));
   try { localStorage.setItem("mcc_view", view); } catch {}
   window.scrollTo(0, 0);
   if (view === "settings") loadSettings();
   if (view === "advanced") loadAdvancedList();
+  if (view === "today") loadToday();
 }
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.view)));
+document.querySelector("nav").addEventListener("keydown", e => {        // patrón ARIA de pestañas: flechas, Inicio, Fin
+  const tabs = [...document.querySelectorAll("nav button")]; const i = tabs.indexOf(document.activeElement);
+  if (i < 0) return; let j = null;
+  if (e.key === "ArrowRight") j = (i + 1) % tabs.length; else if (e.key === "ArrowLeft") j = (i - 1 + tabs.length) % tabs.length;
+  else if (e.key === "Home") j = 0; else if (e.key === "End") j = tabs.length - 1;
+  if (j !== null) { e.preventDefault(); tabs[j].focus(); show(tabs[j].dataset.view); }
+});
 
 /* ---------------- estado ---------------- */
 async function loadStatus() {
@@ -282,6 +304,53 @@ async function loadReports() {
     <td>${r.decisions ? Object.entries(r.decisions).map(([d, n]) => esc(d) + " " + n).join(" · ") : ""}</td>
     <td><a href="${esc(r.url)}" target="_blank" rel="noopener">Abrir</a>${r.md_url ? ` · <a href="${esc(r.md_url)}" target="_blank" rel="noopener">MD</a>` : ""}</td></tr>`).join("")}</tbody></table>`;
   $("#reportsList").classList.remove("muted");
+}
+
+/* ---------------- hoy ---------------- */
+const KIND = {pause: ["ko", "⏸ Pausar"], scale: ["ok", "▲ Escalar"], iterate: ["warn", "↻ Probar"]};
+async function loadToday() {
+  const t = await api("/api/today");
+  const badge = $("#pendingBadge"); badge.textContent = t.pending || ""; badge.classList.toggle("hidden", !t.pending);
+  if (!t.has_report) {
+    $("#todayBody").innerHTML = `<div class="card"><h2>Primeros pasos</h2><ol class="list">
+      <li>Configura tu cuenta en <a href="#" data-go="settings">Configuración</a> (cuenta, moneda, objetivo de CPA y margen).</li>
+      <li>Conecta Meta: token en <code>.env</code> o el MCP oficial en Claude Code.</li>
+      <li>Genera tu primer informe en el <a href="#" data-go="panel">Panel</a> (o prueba con datos de ejemplo).</li></ol></div>`;
+  } else {
+    const k = t.kpis, cur = t.currency;
+    const cards = t.cards.map(c => `<div class="card" style="border-left:4px solid var(--${c.kind === "pause" ? "bad" : c.kind === "scale" ? "good" : "warn"})">
+      <span class="pill ${KIND[c.kind][0]}">${KIND[c.kind][1]}</span><h2 style="margin:8px 0 4px">${esc(c.title)}</h2>
+      <p style="margin:0 0 6px">${esc(c.why)}</p><p class="muted" style="margin:0">${esc(c.how)}</p></div>`).join("")
+      || '<div class="msg ok">Nada urgente hoy: la cuenta está dentro de objetivo.</div>';
+    const alerts = t.alerts.map(a => `<div class="msg ${esc(a.level)}">${esc(a.text)}</div>`).join("");
+    $("#todayBody").innerHTML = `<div class="kpis"><div class="kpi"><div class="k">Inversión</div><div class="v">${money(k.spend.value, cur)}</div></div>
+      <div class="kpi"><div class="k">Conversiones</div><div class="v">${nf(k.conversions.value, 0)}</div></div>
+      <div class="kpi"><div class="k">CPA</div><div class="v">${money(k.cpa.value, cur)}</div></div>
+      <div class="kpi"><div class="k">ROAS</div><div class="v">${k.roas.value == null ? "—" : nf(k.roas.value) + "×"}</div></div></div>
+      <p class="muted">Periodo ${esc(t.period.since)} → ${esc(t.period.until)} · <a href="/reports/${encodeURIComponent(t.report)}" target="_blank" rel="noopener">ver informe completo</a></p>
+      ${alerts}${cards}`;
+  }
+  document.querySelectorAll("[data-go]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); show(a.dataset.go); }));
+  await loadApprovals();
+}
+async function loadApprovals() {
+  const r = await api("/api/approvals");
+  if (!r.configured) { $("#approvalsList").textContent = "Configura ad_account_id en Configuración para usar la bandeja."; return; }
+  $("#approvalsList").classList.remove("muted");
+  $("#approvalsList").innerHTML = r.pending.length ? r.pending.map(p => `<div class="msg info" data-pid="${esc(p.id)}">
+      <b>${esc(p.type)} · ${esc(p.object_name)}</b> <span class="muted">(${esc(p.day)})</span><br>${esc(p.payload.proposal || p.payload.why || "")}
+      <br><span class="muted">Motivo: ${esc(p.payload.reason || "")}</span>
+      <div class="row" style="margin-top:6px"><button class="btn primary" data-d="approved">Aprobar</button>
+      <button class="btn" data-d="rejected">Rechazar</button><button class="btn" data-d="postponed">Posponer</button></div></div>`).join("")
+    : '<p class="muted">No hay propuestas pendientes.</p>';
+  $("#approvalsList").querySelectorAll("[data-d]").forEach(b => b.addEventListener("click", e => busy(e.currentTarget, async () => {
+    const by = $("#approverName").value.trim(); if (by.length < 2) { $("#approverName").focus(); throw new Error("Escribe tu nombre para decidir"); }
+    const pid = b.closest("[data-pid]").dataset.pid;
+    await api("/api/approvals/decide", {id: pid, decision: b.dataset.d, by}); toast("Decisión registrada"); await loadToday();
+  })));
+  $("#historyList").innerHTML = (r.history || []).length ? `<table><thead><tr><th>Día</th><th>Acción</th><th>Objeto</th><th>Resultado</th></tr></thead><tbody>${
+    r.history.map(h => `<tr><td>${esc(h.day)}</td><td>${esc(h.type)}</td><td>${esc(h.object_name)}</td><td>${esc(h.result)}</td></tr>`).join("")}</tbody></table>`
+    : "Sin actividad todavía.";
 }
 
 /* ---------------- métricas avanzadas ---------------- */
@@ -467,8 +536,8 @@ $("#btnSaveAcc").addEventListener("click", e => busy(e.currentTarget, async () =
 /* ---------------- init ---------------- */
 (async () => {
   try { const d = localStorage.getItem("mcc_spec"); if (d) $("#specText").value = d; } catch {}
-  let v = "panel"; try { v = localStorage.getItem("mcc_view") || "panel"; } catch {}
-  show(["panel", "advanced", "planner", "campaign", "settings"].includes(v) ? v : "panel");
+  let v = "today"; try { v = localStorage.getItem("mcc_view") || "today"; } catch {}
+  show(["today", "panel", "advanced", "planner", "campaign", "settings"].includes(v) ? v : "today");
   try { await loadStatus(); await loadReports(); } catch (e) { toast(e.message, 6000); }
 })();
 </script>

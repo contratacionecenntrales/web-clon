@@ -16,9 +16,22 @@
    | Activar anuncios | — (no existe) | Lo hace una persona en Ads Manager |
 4. **Informar**: `reports/autopilot_<fecha>.md/.json` + dashboard + cola de aprobaciones.
 
+## Memoria y aprobaciones (nuevo)
+- Memoria por cuenta en `data/state/<act_id>.db` (SQLite): ejecuciones, acciones, iteraciones, propuestas y ganadores.
+- **Idempotencia**: una sola ejecución real por cuenta y día; bloqueo contra ejecuciones simultáneas.
+- **Escalados**: una propuesta por ad set; tras aprobarla, 48 h de enfriamiento antes de proponer otra subida.
+- **Iteraciones**: solo en ad sets de TEST (o `iterations_test_adset_id`); máx. iteraciones abiertas por anuncio,
+  enfriamiento en días y nunca repite un hook ya probado.
+- Bandeja: `python3 scripts/metaads.py approvals [list|approve ID --by «nombre»|reject ID --by «nombre»|history]`
+  o la pestaña **Hoy** de la app. Aprobar registra quién y cuándo; el cambio de presupuesto se aplica en Ads Manager.
+- Notificaciones: `META_ADS_NOTIFY_WEBHOOK` (https; Slack, o Make/Zapier/n8n → WhatsApp/email).
+- Códigos de salida para cron: 0 ok · 2 error de configuración/API · 3 errores parciales · 4 bloqueado por
+  salvaguardas · 5 otra ejecución en curso.
+
 ## Salvaguardas (si falla una, todo queda como propuesta)
-Autopiloto habilitado · datos con ≤ `max_data_age_days` días · sin alerta de tracking roto · límite de pausas e
-iteraciones por ejecución · anuncios protegidos (`protect`) · análisis a nivel anuncio.
+Autopiloto habilitado (booleano real: `"false"` entre comillas NO lo activa) · configuración válida · datos con
+≤ `max_data_age_days` días en la zona horaria de la cuenta · sin alerta de tracking roto · una ejecución real al día ·
+límite de pausas e iteraciones · anuncios protegidos por ID (`protect_ids`) · análisis a nivel anuncio.
 
 ## Activarlo (decisión humana)
 ```json
