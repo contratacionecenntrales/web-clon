@@ -20,10 +20,10 @@ Las decisiones usan intervalos de Poisson sobre las conversiones (confianza 80 %
 
 | # | Decisión | Condición (valores por defecto) | Acción |
 |---|---|---|---|
-| 1 | 🔴 **PAUSAR** (sin conversión) | Gasto ≥ **2× CPA\*** y 0 conversiones | Pausar; reasignar al ganador |
+| 1 | 🔴 **PAUSAR** (sin conversión) | Gasto ≥ **2,5× CPA\*** y 0 conversiones | Pausar; reasignar al ganador |
 | 2 | ⏳ **DATOS INSUFICIENTES** | < 3.000 impresiones, o gasto < 1.5× CPA\* con < 3 conversiones | No tocar. No editar en aprendizaje |
-| 3 | 🔴 **PAUSAR** (ineficiente) | CPA > **1.5× CPA\*** tras gastar ≥ 3× CPA\* · o ROAS < 60 % del objetivo | Pausar; iterar el concepto con otro hook si el CTR era bueno |
-| 4 | 🟢 **ESCALAR** | CPA ≤ **0.8× CPA\*** (o ROAS ≥ 1.25× objetivo) · ≥ 10 conversiones · frecuencia ≤ 2.5 · sin fatiga | Proponer +20 % presupuesto cada 48–72 h |
+| 3 | 🔴 **PAUSAR** (pérdidas / ineficiente) | CPA optimista > CPA de equilibrio tras 2× CPA · o CPA > **1.5× CPA\*** tras ≥ 3× CPA\* con confianza (o ≥ 5× CPA\* gastado) · o ROAS < 60 % del objetivo | Pausar; iterar el concepto con otro hook si el CTR era bueno |
+| 4 | 🟢 **ESCALAR** | CPA ≤ **1,0× CPA\*** con CPA pesimista ≤ 1,15× (o ROAS ≥ 1.25× objetivo con confianza) · ≥ 10 conversiones · frecuencia ≤ 2.5 (RTG ≤ 4) · sin fatiga | Proponer +20 % por ad set, 48 h entre subidas |
 | 5 | 🟡 **ITERAR** | Fatiga (≥ 2 señales) · CTR link < 0.8 % · hook rate < 25 % · hold rate < 8 % · CVR < 1 % con CTR sano | Nuevas variaciones; mantener control activo |
 | 6 | ⚪ **MANTENER** | Ninguna de las anteriores | Reevaluar en 48–72 h |
 
