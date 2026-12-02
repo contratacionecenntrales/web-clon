@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import math
 import re
 from dataclasses import dataclass, field
@@ -21,31 +22,14 @@ CTAS = {"SHOP_NOW", "LEARN_MORE", "SIGN_UP", "SUBSCRIBE", "GET_OFFER", "BOOK_TRA
         "APPLY_NOW", "GET_QUOTE", "ORDER_NOW", "WHATSAPP_MESSAGE", "SEND_MESSAGE", "BOOK_NOW", "BUY_NOW",
         "GET_STARTED", "SEE_MORE", "REQUEST_TIME", "INSTALL_APP", "WATCH_MORE", "DONATE_NOW", "NO_BUTTON"}
 # Marcadores de texto pendiente: SOLO en mayúsculas (en español «todo» o «pendiente» son palabras normales)
-PLACEHOLDER_RE = re.compile(r"\b(PENDIENTE|TODO|TBD|LOREM|XXX)\b|\{\{\s*(?!campaign\.|adset\.|ad\.|placement|site_source)")
+PLACEHOLDER_RE = re.compile(r"\b(PENDIENTE|TODO|XXX)\b|(?i:\blorem\b|\btbd\b)|"
+                            r"\{\{\s*(?!campaign\.|adset\.|ad\.|placement|site_source)")
 NAME_RE = re.compile(r"^[A-Z0-9]+(_[A-Za-z0-9\-]+){3,}$")
 
-# (patrón, motivo). Riesgos habituales de rechazo por políticas de publicidad de Meta (ES/EN).
-POLICY_PATTERNS: list[tuple[str, str]] = [
-    (r"¿\s*(tienes|sufres|padeces|estás|eres|te sientes)\b", "Pregunta que puede afirmar atributos personales del usuario"),
-    (r"\b(tu|tus)\s+(diabetes|deudas?|depresi[oó]n|ansiedad|sobrepeso|obesidad|calvicie|acn[eé]|enfermedad|divorcio|religi[oó]n)\b",
-     "Referencia a atributo personal (salud/finanzas/vida privada)"),
-    (r"\b(do you|are you)\s+(suffer|struggling|overweight|in debt|depressed)", "Personal attributes (EN)"),
-    (r"garantizad[oa]s?|100\s?%\s*(seguro|efectivo|garantizado)|resultados? asegurados?", "Promesa de resultado garantizado"),
-    (r"\bcura(r|s)?\b|\bmilagro(so)?\b", "Claim de salud no permitido"),
-    (r"\b(pierd\w*|perd\w*|baj\w*|adelgaz\w*|elimin\w*)\s+(hasta\s+)?\d+[\d.,]*\s*(kg|kilos?|libras|tallas?)\b",
-     "Pérdida de peso con cifra"),
-    (r"\b(te|le)\s+sobra\w*\s+(peso|kilos|grasa|barriga|tripa)|\bsobrepeso\b|\bgord[oa]s?\b", "Atributo personal (peso/cuerpo)"),
-    (r"\b(mujeres|hombres|madres|padres|jubilad\w+|mayores)\s+de\s+(más\s+de\s+)?\d+", "Llamada por edad/sexo (atributo personal)"),
-    (r"\b(atención|hola|si eres)\W+\s*(mujeres|hombres|madres|jubilad\w+|diabétic\w+|divorciad\w+|solter\w+)\b",
-     "Llamada al usuario por un atributo personal"),
-    (r"\d[\d.,]*\s*(€|euros|\$|dólares)\s*(/|al|por|cada)\s*(mes|día|semana|año)", "Promesa o insinuación de ingresos"),
-    (r"\b(gana|ganar|generar?|factura)\w*\s+(hasta\s+)?\d[\d.,]*\s*(€|euros|\$|k\b|mil)", "Promesa de ingresos"),
-    (r"\b(lose|losing)\s+\d+\s*(lbs|pounds|kg)|\bmake\s+\$\d+", "Weight-loss / income claim (EN)"),
-    (r"gana(r|s)?\s+[\d.,]+\s*(€|\$|euros|d[oó]lares).{0,25}(al|por|cada)\s+(d[ií]a|mes|semana)", "Promesa de ingresos"),
-    (r"\bsin riesgo\b|\bdinero f[aá]cil\b|hazte rico", "Claim financiero engañoso"),
-    (r"antes\s+y\s+despu[eé]s|before\s+and\s+after", "Antes/después: revisar que no sea engañoso"),
-    (r"\b(solo hoy|últimas? \d+ unidades|quedan \d+)\b", "Urgencia: verificar que sea real y demostrable"),
-]
+# Políticas de Meta: ver policy.py (normaliza el texto y separa riesgos BLOQUEANTES de avisos)
+from .policy import POLICY_PATTERNS, SENSITIVE_INTERESTS, VALID_SPECIAL, scan, special_categories_needed  # noqa: E402
+
+__all__ = ["POLICY_PATTERNS", "Report", "validate_spec"]   # POLICY_PATTERNS se reexporta por compatibilidad
 
 
 @dataclass
@@ -71,6 +55,21 @@ def _f(v: Any) -> float:
     except (TypeError, ValueError, OverflowError):
         return 0.0
     return f if math.isfinite(f) else 0.0
+
+
+def _lifetime_daily(obj: dict, r: "Report") -> float:
+    """lifetime_budget prorrateado por día (start_time→end_time) para aplicarle los mismos topes que al diario."""
+    lt = _f(obj.get("lifetime_budget"))
+    if not lt:
+        return 0.0
+    try:
+        end = dt.datetime.fromisoformat(str(obj.get("end_time")).replace("Z", "+00:00"))
+        start = dt.datetime.fromisoformat(str(obj.get("start_time")).replace("Z", "+00:00")) if obj.get("start_time") \
+            else dt.datetime.now(end.tzinfo)
+        days = max(1.0, (end - start).total_seconds() / 86400)
+    except (TypeError, ValueError):
+        return lt                       # sin fechas válidas: se trata como si se gastara en 1 día (prudente)
+    return lt / days
 
 
 def _texts(c: dict) -> list[tuple[str, str]]:
@@ -127,7 +126,7 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
     cbo = bool(camp.get("daily_budget") or camp.get("lifetime_budget"))
     if camp.get("lifetime_budget") and not camp.get("end_time"):
         r.errors.append("Campaña con lifetime_budget sin end_time")
-    total_daily = _f(camp.get("daily_budget"))
+    total_daily = _f(camp.get("daily_budget")) + _lifetime_daily(camp, r)
     for a in adsets:
         has_budget = bool(a.get("daily_budget") or a.get("lifetime_budget"))
         if cbo and has_budget:
@@ -137,9 +136,16 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
         if a.get("lifetime_budget") and not a.get("end_time"):
             r.errors.append(f"Ad set '{a.get('name')}' con lifetime_budget sin end_time")
         if not cbo:
-            total_daily += _f(a.get("daily_budget"))
+            total_daily += _f(a.get("daily_budget")) + _lifetime_daily(a, r)
 
     approved = _f(meta.get("approved_budget_daily"))
+    acc_cap = _f(as_dict(account.get("budget")).get("max_daily_account"))
+    if acc_cap and approved > acc_cap:
+        r.errors.append(f"approved_budget_daily {approved:.2f} supera el tope de la cuenta ({acc_cap:.2f}): el aprobado no "
+                        "puede declararlo el propio spec por encima de la configuración")
+    if not acc_cap:
+        r.warnings.append("Sin topes de cuenta (account.budget.max_daily_account): el presupuesto «aprobado» solo lo "
+                          "declara el spec. Configura topes en config/account.json")
     if not approved:
         r.errors.append("meta.approved_budget_daily no definido: el humano debe aprobar un presupuesto diario")
     elif total_daily > approved + 1e-9:
@@ -236,10 +242,12 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
         if not (c.get("image_hash") or c.get("image_url") or c.get("video_id")):
             r.warnings.append(f"Creative '{name}': sin asset (image_hash/image_url/video_id); requiere producción antes de crear el anuncio")
         for field_name, text in _texts(c):
-            for pat, why in POLICY_PATTERNS:
-                m = re.search(pat, text, re.I)
-                if m:
-                    r.policy.append(f"Creative '{name}' · {field_name}: «{m.group(0)}» → {why}")
+            for hit in scan(text):
+                msg = f"Creative '{name}' · {field_name}: «{hit['match']}» → {hit['why']}"
+                if hit["level"] == "BLOCK":
+                    r.errors.append("POLÍTICA (bloqueante) " + msg)
+                else:
+                    r.policy.append(msg)
     # ---------- E. Integridad del spec
     for label, coll, key in (("adset", adsets, "key"), ("creative", creatives, "key"), ("anuncio", ads, "name")):
         seen: set = set()
@@ -272,6 +280,41 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
                         r.warnings.append(f"Ad set '{a.get('name')}': start_time en el pasado (empezaría al activar)")
                 except ValueError:
                     r.errors.append(f"Ad set '{a.get('name')}': {k} no es una fecha ISO-8601 válida")
+    cats = camp.get("special_ad_categories") or []
+    if not isinstance(cats, list):
+        r.errors.append("special_ad_categories debe ser una lista")
+        cats = []
+    bad = [c for c in cats if c not in VALID_SPECIAL]
+    if bad:
+        r.errors.append(f"Categorías especiales no válidas: {bad} (válidas: {sorted(VALID_SPECIAL)})")
+    acc_cats = set(account.get("special_ad_categories") or []) if isinstance(account.get("special_ad_categories"), list) else set()
+    missing_acc = acc_cats - set(cats)
+    if missing_acc:
+        r.errors.append(f"La cuenta declara categorías especiales {sorted(missing_acc)} que el spec omite")
+    copy_text = " ".join(str(c.get(k, "")) for c in creatives for k in ("hook", "primary_text", "headline", "description"))
+    needed = special_categories_needed(copy_text, camp.get("name"), spec.get("meta", {}).get("brief_ref") if isinstance(
+        spec.get("meta"), dict) else "")
+    undeclared = needed - set(cats)
+    if undeclared:
+        r.errors.append(f"El contenido parece de categoría especial {sorted(undeclared)} sin declararla en "
+                        "special_ad_categories (Meta lo exige y restringe la segmentación)")
+    if cats:
+        for a in adsets:
+            t = a.get("targeting") if isinstance(a.get("targeting"), dict) else {}
+            geo = t.get("geo_locations") if isinstance(t.get("geo_locations"), dict) else {}
+            if geo.get("zips"):
+                r.errors.append(f"Ad set '{a.get('name')}': categoría especial no permite segmentar por código postal")
+            for loc in (geo.get("custom_locations") or []) + (geo.get("cities") or []):
+                if isinstance(loc, dict) and loc.get("radius") is not None and _f(loc.get("radius")) < 15:
+                    r.errors.append(f"Ad set '{a.get('name')}': categoría especial exige radio ≥ 15 km")
+            ints = json.dumps(t.get("flexible_spec") or t.get("interests") or [], ensure_ascii=False)
+            if SENSITIVE_INTERESTS.search(ints):
+                r.errors.append(f"Ad set '{a.get('name')}': intereses sensibles no permitidos con categoría especial")
+    for label, obj in [("Campaña", camp)] + [(f"Ad set '{a.get('name')}'", a) for a in adsets] + \
+            [(f"Anuncio '{ad.get('name')}'", ad) for ad in ads]:
+        for k in ("effective_status", "configured_status", "status_option"):
+            if str(obj.get(k, "")).upper() in ("ACTIVE", "ENABLED", "INHERITED_FROM_SOURCE"):
+                r.errors.append(f"{label}: {k}={obj.get(k)} no permitido (todo se crea en PAUSED)")
     if camp.get("special_ad_categories") and not camp.get("special_ad_category_country"):
         r.warnings.append("Categoría especial declarada sin special_ad_category_country (Meta lo exige: p. ej. [\"ES\"])")
     if spec.get("page_id") in (None, "", "000000000000000"):

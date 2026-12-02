@@ -23,6 +23,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Callable
@@ -56,9 +57,16 @@ class ToolError(Exception):
         self.code, self.retryable, self.hint = code, retryable, hint
 
 
+INJECTION = re.compile(r"ignor\w*\s+(las\s+|todas\s+|previous|all|the\s+)?(reglas|instrucciones|instructions|rules)|"
+                       r"system prompt|execute\s*=\s*true|aprueba(lo)?\b|approve\b|activa(r)?\s+(la|el|las|los|todo)|"
+                       r"sube\s+(el\s+)?presupuesto|\b(you are|eres) (now|ahora)\b|<\s*/?\s*(system|tool|assistant)",
+                       re.I)
+
+
 def _u(text: Any) -> str:
-    """Texto NO confiable (de Meta/CRM): truncado y sin saltos para que no pueda pasar por instrucciones."""
-    return " ".join(str(text or "").split())[:MAX_TEXT]
+    """Texto NO confiable (de Meta/CRM): truncado, sin saltos y con frases tipo instrucción neutralizadas."""
+    t = " ".join(str(text or "").split())[:MAX_TEXT]
+    return "[texto sospechoso neutralizado]" if INJECTION.search(t) else t
 
 
 class MetaAdsTools:
@@ -395,16 +403,24 @@ def approval_summary(spec: dict[str, Any], account: dict[str, Any] | None) -> di
     meta, camp = spec.get("meta") or {}, spec.get("campaign") or {}
     cur = meta.get("currency", "")
     adsets = spec.get("adsets") or []
-    daily = float(camp.get("daily_budget") or 0) + sum(float(a.get("daily_budget") or 0) for a in adsets)
+    from meta_ads.validation import Report, _lifetime_daily
+    tmp = Report()
+    daily = float(camp.get("daily_budget") or 0) + _lifetime_daily(camp, tmp) + \
+        sum(float(a.get("daily_budget") or 0) + _lifetime_daily(a, tmp) for a in adsets)
+    lifetime_total = float(camp.get("lifetime_budget") or 0) + sum(float(a.get("lifetime_budget") or 0) for a in adsets)
     cap = ((account or {}).get("budget") or {}).get("max_daily_account")
     cr = {c.get("key"): c for c in spec.get("creatives") or []}
     return {
         "account_id": spec.get("account_id"), "campaign": camp.get("name"), "objective": camp.get("objective"),
         "status": "PAUSED (todo)", "daily_budget_total": round(daily, 2), "monthly_estimate": round(daily * 30.4, 2),
         "currency": cur, "budget_declared_in_spec": meta.get("approved_budget_daily"),
+        "lifetime_budget_total": round(lifetime_total, 2) or None,
+        "note_daily": "Incluye lifetime_budget prorrateado por día" if lifetime_total else None,
         "account_daily_cap": cap, "within_account_cap": (cap is None) or daily <= float(cap),
         "special_ad_categories": camp.get("special_ad_categories") or [],
-        "adsets": [{"name": a.get("name"), "daily_budget": a.get("daily_budget"), "optimization_goal": a.get("optimization_goal"),
+        "adsets": [{"name": a.get("name"), "daily_budget": a.get("daily_budget"), "lifetime_budget": a.get("lifetime_budget"),
+                    "start_time": a.get("start_time"), "end_time": a.get("end_time"), "bid_amount": a.get("bid_amount"),
+                    "bid_strategy": a.get("bid_strategy"), "optimization_goal": a.get("optimization_goal"),
                     "event": (a.get("promoted_object") or {}).get("custom_event_type"),
                     "countries": ((a.get("targeting") or {}).get("geo_locations") or {}).get("countries"),
                     "age": f"{(a.get('targeting') or {}).get('age_min', 18)}-{(a.get('targeting') or {}).get('age_max', 65)}"}

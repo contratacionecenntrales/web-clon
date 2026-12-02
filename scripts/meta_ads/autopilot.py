@@ -29,6 +29,7 @@ from typing import Any
 from .api_client import MetaAdsClient, MetaAPIError, SpendSafetyError
 from .creator import clone_ad_with_new_copy
 from .hormozi import ad_copy, hooks, more_better_new
+from .policy import is_clean, special_categories_needed
 from .rules import ITERATE, KILL, SCALE, load_rules
 
 BOOL_KEYS = ("enabled", "auto_pause", "auto_create_iterations", "pause_losing_test_adsets")
@@ -211,7 +212,8 @@ def plan_actions(analysis: dict[str, Any], account: dict[str, Any], today: dt.da
         if not offer:
             why = "Sin account.offer: define la oferta para generar copies"
         elif not variants:
-            why = "Sin hooks nuevos disponibles para este ángulo (todos usados): amplía la oferta o crea creatividad nueva"
+            why = ("Sin variantes limpias disponibles (hooks ya usados o con riesgo de políticas de Meta): revisa la "
+                   "oferta (proof/guarantee sin claims) o crea creatividad nueva")
         elif not target_adset:
             why = ("El anuncio está en un ad set de escalado: añadir anuncios reiniciaría su aprendizaje. Configura "
                    "autopilot.iterations_test_adset_id para probar las iteraciones en un ad set de TEST")
@@ -253,9 +255,15 @@ def _variants(offer: dict, angle: str, source_name: str, n: int, today: dt.date,
     stamp = today.strftime("%y%m%d")
     base = re.sub(r"[^A-Z0-9_]+", "_", source_name.upper())[:40].strip("_")
     out = []
-    for k, h in enumerate(pool[:n]):
-        cp = ad_copy(offer, h["hook"], angle, lead_ad, variant=k)
-        out.append({"name": f"{base}_IT{stamp}_{k + 1}", **{x: cp[x] for x in ("hook", "primary_text", "headline", "description")}})
+    for h in pool:
+        if len(out) >= n:
+            break
+        cp = ad_copy(offer, h["hook"], angle, lead_ad, variant=len(out))
+        texts = [cp[x] for x in ("hook", "primary_text", "headline", "description")]
+        # Filtro de políticas: el autopiloto NUNCA crea copies con riesgo (ni de categoría especial no declarada)
+        if not is_clean(*texts) or special_categories_needed(*texts):
+            continue
+        out.append({"name": f"{base}_IT{stamp}_{len(out) + 1}", **{x: cp[x] for x in ("hook", "primary_text", "headline", "description")}})
     return out
 
 

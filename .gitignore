@@ -11,3 +11,4 @@ __pycache__/
 .venv/
 dist/
 data/state/
+specs/spec_*.json

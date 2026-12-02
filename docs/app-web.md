@@ -15,8 +15,17 @@ Solo librería estándar de Python. No necesita instalar nada.
 | **Validar y crear** | Editor del spec → **Validar** (auditoría + resumen para aprobación) → **Dry-run** (peticiones que se enviarían) → **Crear en PAUSA** (requiere token y escribir `CREAR EN PAUSA`). Tras crear, lee de vuelta cada objeto y verifica que está PAUSED. |
 | **Configuración** | Estado (token, versión API, reglas, cuenta) y editor de `config/account.json`. |
 
+## Acceso
+Al arrancar, la terminal muestra `http://127.0.0.1:8765/?key=…`. Abre esa URL exacta: la clave crea una sesión
+(cookie HttpOnly, SameSite=Strict) y cambia en cada arranque. Sin ella la app responde 401. Así solo quien controla
+el equipo y ve la terminal puede usarla (un proceso que no vea la terminal no puede autoaprobarse).
+
 ## Seguridad
-- Escucha solo en `127.0.0.1`; valida la cabecera `Host` (anti DNS-rebinding).
+- Escucha solo en `127.0.0.1`; valida la cabecera `Host` (anti DNS-rebinding); exige la clave de arranque.
+- Cambiar el autopiloto exige escribir `CAMBIAR AUTOPILOTO`; el webhook de notificaciones NO se cambia desde la app
+  (solo variable de entorno o archivo). Cada decisión de aprobación registra quién, cuándo y desde dónde.
+- Los informes se sirven con CSP sin acceso a red (`connect-src 'none'`) y se muestran en iframes `sandbox`.
+- Límites: cuerpo ≤ 8 MB, ≤ 200.000 filas, 30 s por conexión, 8 operaciones simultáneas; errores 500 sin detalles.
 - Todas las peticiones POST exigen el token CSRF de la sesión y `Content-Type: application/json`.
 - Sirve únicamente archivos de `reports/` con nombres seguros (sin path traversal).
 - La creación real exige `execute: true` + la frase exacta; aun así el cliente fuerza `PAUSED` y no hay endpoint para

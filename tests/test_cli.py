@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -104,9 +105,15 @@ class CliTests(unittest.TestCase):
             deadline = time.time() + 20
             while time.time() < deadline and "http://" not in line:
                 line = p.stdout.readline()
-            m = re.search(r"http://127\.0\.0\.1:(\d+)", line)
+            m = re.search(r"http://127\.0\.0\.1:(\d+)/\?key=([\w-]+)", line)
             self.assertTrue(m, line)
-            with urllib.request.urlopen(f"http://127.0.0.1:{m.group(1)}/api/status", timeout=10) as resp:
+            port, key = m.group(1), m.group(2)
+            with self.assertRaises(urllib.error.HTTPError) as cm:              # sin clave: 401
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=10)
+            self.assertEqual(cm.exception.code, 401)
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status",
+                                         headers={"Cookie": f"mcc_session={key}"})
+            with urllib.request.urlopen(req, timeout=10) as resp:
                 self.assertTrue(json.loads(resp.read())["rules_ok"])
         finally:
             p.terminate()

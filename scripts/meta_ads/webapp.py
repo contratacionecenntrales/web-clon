@@ -35,7 +35,13 @@ from .validation import validate_spec
 
 STATIC = Path(__file__).resolve().parent / "static"
 CONFIRM_PHRASE = "CREAR EN PAUSA"
-MAX_BODY = 30 * 1024 * 1024
+MAX_BODY = 8 * 1024 * 1024        # suficiente para exports reales; evita bloquear el servidor
+MAX_ROWS = 200_000
+MAX_CONCURRENT = 8
+AUTOPILOT_PHRASE = "CAMBIAR AUTOPILOTO"
+SESSION_COOKIE = "mcc_session"
+REPORT_CSP = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; "
+              "connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'")
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_.\-]+\.(html|md|json)$")
 
 
@@ -64,6 +70,9 @@ class App:
         self.state_dir = Path(state_dir) if state_dir else None
         self.client_factory = client_factory or (lambda **kw: MetaAdsClient(**kw))
         self.csrf = secrets.token_urlsafe(32)
+        # Clave de acceso de arranque (estilo Jupyter): solo quien ve la terminal donde se lanzó la app puede entrar.
+        self.access_key = secrets.token_urlsafe(24)
+        self.busy = threading.BoundedSemaphore(MAX_CONCURRENT)
         self.lock = threading.Lock()
         self.quiet = False
 
@@ -86,13 +95,18 @@ class App:
                 raise ApiError(f"Falta el archivo de {label}")
             return None
         if isinstance(text, list):
+            if len(text) > MAX_ROWS:
+                raise ApiError(f"{label}: demasiadas filas (máx. {MAX_ROWS})", 413)
             return text
         if not isinstance(text, str):
             raise ApiError(f"{label}: formato no válido")
         try:
-            return load_rows_any(text, event)
+            rows = load_rows_any(text, event)
         except ValueError as e:
             raise ApiError(f"{label}: {e}") from None
+        if len(rows) > MAX_ROWS:
+            raise ApiError(f"{label}: {len(rows)} filas (máx. {MAX_ROWS}); agrega por anuncio o acota el periodo", 413)
+        return rows
 
     def _report_entry(self, html_path: Path) -> dict[str, Any]:
         stem = html_path.name[len("command-center_"):-len(".html")]
@@ -217,8 +231,9 @@ class App:
         if not st:
             raise ApiError("Configura ad_account_id en Configuración")
         try:
-            return {"proposal": st.decide_proposal(str(body.get("id") or ""), str(body.get("decision") or ""), by,
-                                                   str(body.get("note") or ""))}
+            origin = body.get("_client") or {}
+            note = (str(body.get("note") or "") + f" [origen app {origin.get('ip', '?')} · {origin.get('ua', '?')[:60]}]").strip()
+            return {"proposal": st.decide_proposal(str(body.get("id") or ""), str(body.get("decision") or ""), by, note)}
         except ValueError as e:
             raise ApiError(str(e)) from None
         finally:
@@ -335,6 +350,17 @@ class App:
             raise ApiError("; ".join(problems))
         if "META_ACCESS_TOKEN" in json.dumps(acc) or re.search(r"EAA[A-Za-z0-9]{20,}", json.dumps(acc)):
             raise ApiError("No guardes tokens en account.json: van en .env (META_ACCESS_TOKEN)")
+        current = {}
+        if self.account_path.exists():
+            try:
+                current = json.loads(self.account_path.read_text(encoding="utf-8"))
+            except ValueError:
+                current = {}
+        if (acc.get("notify") or {}) != (current.get("notify") or {}):
+            raise ApiError("Las notificaciones (webhook) no se configuran desde la app: usa la variable de entorno "
+                           "META_ADS_NOTIFY_WEBHOOK o edita config/account.json en el equipo.", 403)
+        if (acc.get("autopilot") or {}) != (current.get("autopilot") or {}) and body.get("confirm") != AUTOPILOT_PHRASE:
+            raise ApiError(f"Cambiar el autopiloto requiere escribir «{AUTOPILOT_PHRASE}»", 428)
         self.account_path.parent.mkdir(parents=True, exist_ok=True)
         self.account_path.write_text(json.dumps(acc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         return {"saved": True}
@@ -374,8 +400,26 @@ def make_handler(app: App, allowed_hosts: set[str]):
         def _json(self, status: int, data: Any) -> None:
             self._send(status, json.dumps(data, ensure_ascii=False, default=str).encode(), "application/json; charset=utf-8")
 
+        timeout = 30          # sockets lentos o sin cuerpo no retienen hilos indefinidamente
+
         def _host_ok(self) -> bool:
             return (self.headers.get("Host") or "").lower() in allowed_hosts
+
+        def _authed(self) -> bool:
+            from http.cookies import SimpleCookie
+            c = SimpleCookie()
+            try:
+                c.load(self.headers.get("Cookie") or "")
+            except Exception:  # noqa: BLE001
+                return False
+            v = c.get(SESSION_COOKIE)
+            return bool(v) and secrets.compare_digest(v.value, app.access_key)
+
+        def _login_page(self) -> None:
+            html = ("<!doctype html><meta charset=utf-8><title>Acceso</title><body style='font:16px system-ui;padding:40px'>"
+                    "<h1>Meta Ads Command Center</h1><p>Abre la dirección completa que mostró la terminal al arrancar "
+                    "(incluye <code>?key=…</code>). Así solo quien controla el equipo puede usar la app.</p>")
+            self._send(401, html.encode(), "text/html; charset=utf-8")
 
         def do_HEAD(self) -> None:
             self.do_GET()
@@ -383,8 +427,19 @@ def make_handler(app: App, allowed_hosts: set[str]):
         def do_GET(self) -> None:
             if not self._host_ok():
                 return self._json(HTTPStatus.FORBIDDEN, {"error": "Host no permitido"})
-            path = urlparse(self.path).path
+            parsed = urlparse(self.path)
+            path = parsed.path
             try:
+                if path in ("/", "/index.html") and not self._authed():
+                    from urllib.parse import parse_qs
+                    key = (parse_qs(parsed.query).get("key") or [""])[0]
+                    if key and secrets.compare_digest(key, app.access_key):
+                        return self._send(303, b"", "text/plain", {
+                            "Location": "/", "Set-Cookie": f"{SESSION_COOKIE}={app.access_key}; HttpOnly; "
+                                                           "SameSite=Strict; Path=/"})
+                    return self._login_page()
+                if path not in ("/", "/index.html", "/favicon.ico") and not self._authed():
+                    return self._json(401, {"error": "Sesión no válida: abre la URL con la clave que mostró la terminal"})
                 if path in ("/", "/index.html"):
                     html = (STATIC / "app.html").read_text(encoding="utf-8").replace("__CSRF_TOKEN__", app.csrf)
                     return self._send(200, html.encode(), "text/html; charset=utf-8", {
@@ -405,7 +460,7 @@ def make_handler(app: App, allowed_hosts: set[str]):
                     ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
                     if ctype.startswith("text/") or ctype == "application/json":
                         ctype += "; charset=utf-8"
-                    return self._send(200, f.read_bytes(), ctype)
+                    return self._send(200, f.read_bytes(), ctype, {"Content-Security-Policy": REPORT_CSP})
                 if path == "/favicon.ico":
                     return self._send(204, b"", "image/x-icon")
                 return self._json(404, {"error": "No encontrado"})
@@ -413,7 +468,7 @@ def make_handler(app: App, allowed_hosts: set[str]):
                 return self._json(e.status, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
                 self.log_error("GET %s: %r", path, e)
-                return self._json(500, {"error": f"Error interno: {type(e).__name__}: {e}"})
+                return self._json(500, {"error": "Error interno (detalle en el registro del servidor)"})
 
         def do_POST(self) -> None:
             if not self._host_ok():
@@ -421,6 +476,8 @@ def make_handler(app: App, allowed_hosts: set[str]):
             path = urlparse(self.path).path
             if path not in routes_post:
                 return self._json(404, {"error": "No encontrado"})
+            if not self._authed():
+                return self._json(401, {"error": "Sesión no válida: abre la URL con la clave que mostró la terminal"})
             if not secrets.compare_digest(self.headers.get("X-CSRF-Token") or "", app.csrf):
                 return self._json(403, {"error": "Token CSRF no válido: recarga la página"})
             if "application/json" not in (self.headers.get("Content-Type") or ""):
@@ -437,13 +494,18 @@ def make_handler(app: App, allowed_hosts: set[str]):
                     raise ValueError
             except (ValueError, UnicodeDecodeError):
                 return self._json(400, {"error": "El cuerpo debe ser un objeto JSON"})
+            if not app.busy.acquire(blocking=False):
+                return self._json(503, {"error": "Servidor ocupado: espera a que terminen las operaciones en curso"})
             try:
+                body["_client"] = {"ip": self.client_address[0], "ua": self.headers.get("User-Agent") or ""}
                 return self._json(200, routes_post[path](body))
             except ApiError as e:
                 return self._json(e.status, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
                 self.log_error("POST %s: %r", path, e)
-                return self._json(500, {"error": f"Error interno: {type(e).__name__}: {e}"})
+                return self._json(500, {"error": "Error interno (detalle en el registro del servidor)"})
+            finally:
+                app.busy.release()
 
         def do_PUT(self) -> None:
             self._json(405, {"error": "Método no permitido"})
@@ -466,11 +528,12 @@ def make_server(host: str = "127.0.0.1", port: int = 8765, app: App | None = Non
 
 
 def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False) -> None:
-    srv, _ = make_server(host, port)
+    srv, _ = make_server(host, port)   # «_» es la App: su access_key va en la URL de arranque
     url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '') else host}:{srv.server_address[1]}"
     if host not in ("127.0.0.1", "localhost"):
         print("ATENCIÓN: la app está expuesta fuera de este equipo. Úsala solo en redes de confianza.")
-    print(f"Meta Ads Command Center en {url}  (Ctrl+C para salir)", flush=True)
+    print(f"Meta Ads Command Center en {url}/?key={_.access_key}  (Ctrl+C para salir)", flush=True)
+    print("La clave de la URL da acceso a la app: no la compartas. Cambia en cada arranque.", flush=True)
     if open_browser:
         import webbrowser
         webbrowser.open(url)

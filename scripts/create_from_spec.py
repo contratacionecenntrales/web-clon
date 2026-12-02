@@ -23,7 +23,7 @@ from meta_ads.creator import create_from_spec  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("spec")
     ap.add_argument("--account", help="config/account.json")
     ap.add_argument("--execute", action="store_true", help="Enviar a Meta (crea en PAUSED). Sin esto: dry-run.")

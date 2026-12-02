@@ -52,14 +52,14 @@ def _line_chart(points: list[tuple[str, float | None]], title: str, kind: str, c
         f'<text class="axis" x="{L - 6}" y="{ys(vmax * f) + 4:.1f}" text-anchor="end">{fmt(vmax * f, "dec" if kind != "int" else "int")}</text>'
         for f in (0, 0.5, 1))
     path = " ".join(f"{'M' if i == 0 else 'L'}{xs(i):.1f},{ys(v):.1f}" for i, (_, v) in enumerate(pts))
-    xl = "".join(f'<text class="axis" x="{xs(i):.1f}" y="{H - 8}" text-anchor="middle">{d[5:]}</text>'
+    xl = "".join(f'<text class="axis" x="{xs(i):.1f}" y="{H - 8}" text-anchor="middle">{html.escape(d[5:])}</text>'
                  for i, (d, _) in enumerate(pts) if i in (0, len(pts) - 1) or (len(pts) <= 8))
     tgt = ""
     if target:
         tgt = (f'<line class="target" x1="{L}" x2="{W - R}" y1="{ys(target):.1f}" y2="{ys(target):.1f}"/>'
                f'<text class="axis" x="{L + 4}" y="{ys(target) + 14:.1f}" text-anchor="start">Objetivo {fmt(target, kind, cur)}</text>')
     hits = "".join(
-        f'<g class="pt" data-tip="{d} · {fmt(v, kind, cur)}"><rect x="{xs(i) - 14:.1f}" y="{T}" width="28" height="{H - T - B}" fill="transparent"/>'
+        f'<g class="pt" data-tip="{html.escape(d)} · {fmt(v, kind, cur)}"><rect x="{xs(i) - 14:.1f}" y="{T}" width="28" height="{H - T - B}" fill="transparent"/>'
         f'<circle cx="{xs(i):.1f}" cy="{ys(v):.1f}" r="4"/></g>' for i, (d, v) in enumerate(pts))
     return (f'<figure class="chart"><figcaption>{title}</figcaption>'
             f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{title}">{grid}{tgt}'
@@ -204,16 +204,17 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
     reach_note = " · Alcance/frecuencia aproximados (suma de filas)" if a.get("reach_approx") else ""
     acc = a["account"]
     title = f'Meta Ads Command Center · {html.escape(acc.get("account_name") or acc.get("ad_account_id") or "Cuenta")}'
-    period = f'{a["period"]["since"]} → {a["period"]["until"]}' if a["period"]["since"] else "Periodo del export"
+    period = (html.escape(f'{a["period"]["since"]} → {a["period"]["until"]}') if a["period"]["since"]
+              else "Periodo del export")
     comp = "vs. periodo anterior" if a["period"]["has_comparison"] else "sin periodo de comparación"
     return f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Meta Ads Command Center</title><style>{CSS}{ADV_CSS}</style></head><body><main>
-<header><h1>{title}</h1><p>{period} · {comp} · Evento: {html.escape(str(acc.get("conversion_event") or "—"))} · Nivel: {a["level"]}</p>
+<header><h1>{title}</h1><p>{period} · {comp} · Evento: {html.escape(str(acc.get("conversion_event") or "—"))} · Nivel: {html.escape(str(a["level"]))}</p>
 <span class="badge-safe">Solo lectura · las acciones son propuestas que requieren aprobación humana</span></header>
 <section><h2>KPIs de la cuenta</h2><div class="tiles">{"".join(tiles)}</div></section>
 <section><h2>Alertas</h2><ul class="alerts">{alerts}</ul></section>
 <section><h2>Tendencias</h2><div class="charts">{"".join(charts)}</div></section>
-<section><h2>Decisiones por {"anuncio" if a["level"] == "ad" else a["level"]}</h2><div class="filters">{"".join(filters)}</div>
+<section><h2>Decisiones por {"anuncio" if a["level"] == "ad" else html.escape(str(a["level"]))}</h2><div class="filters">{"".join(filters)}</div>
 <div class="tablewrap"><table id="decisions"><thead><tr><th class="l">Decisión</th><th class="l">Nombre</th><th>Inversión</th><th>Conv.</th><th>CPA</th><th>ROAS</th>
 <th>CTR link</th><th>CPM</th><th>Frec.</th><th>Hook</th><th>Hold</th><th class="l">Motivo → acción propuesta</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></section>

@@ -105,6 +105,12 @@ Abre el repo con Claude Code: `CLAUDE.md`, los 4 subagentes (`.claude/agents/`),
    `.claude/hooks/guard_meta_spend.py` en tu capa de ejecución de herramientas: denegar `status: ACTIVE` /
    publish / resume y pedir confirmación ante presupuestos o pujas. (Puedes importar `classify()` de ese archivo.)
 
+### Revisión de seguridad aplicada
+- Aprobación con resumen completo (incluye `lifetime_budget` prorrateado, pujas y fechas) y `spec_hash`.
+- Textos de Meta truncados y con frases tipo instrucción neutralizadas (`[texto sospechoso neutralizado]`).
+- El token de Meta va por cabecera y solo a `https://graph.facebook.com` (`META_GRAPH_URL` no puede redirigirlo).
+- El autopiloto filtra cada copy por políticas antes de crearlo.
+
 ## 5. Configuración
 - `config/account.json` (o el dict `account` del adaptador): `ad_account_id`, `currency`, `conversion_event`,
   `gross_margin` (habilita POAS), `kpi.type` + `target_cpa`/`target_roas`, `budget.max_daily_account` /

@@ -19,6 +19,7 @@ class FakeGraph:
         self.server_error_on_post: int | None = None  # nº de POST que devuelve 500 (escritura ambigua)
         self.post_attempts = 0
         self.expired_version = False
+        self.saw_token_in_url = False
         self._n = 0
         self._count = 0
         self.lock = threading.Lock()
@@ -75,7 +76,9 @@ class FakeGraph:
                         self._json(400, {"error": {"message": "User request limit reached", "type": "OAuthException",
                                                    "code": 17, "fbtrace_id": "x"}})
                         return False
-                if params.get("access_token") != fake.token:
+                auth = self.headers.get("Authorization", "")
+                fake.saw_token_in_url = fake.saw_token_in_url or "access_token" in self.path or "access_token" in params
+                if auth != f"Bearer {fake.token}":
                     self._json(400, {"error": {"message": "Invalid OAuth access token.", "type": "OAuthException",
                                                "code": 190}})
                     return False

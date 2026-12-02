@@ -129,7 +129,7 @@ pre.summary{white-space:pre-wrap;background:var(--surface2);border:1px solid var
     <a class="btn" id="advOpen" href="#" target="_blank" rel="noopener">Abrir informe completo ↗</a>
   </div>
   <div id="advHighlights"></div>
-  <iframe id="advFrame" title="Métricas avanzadas" class="hidden" style="height:85vh"></iframe>
+  <iframe id="advFrame" title="Métricas avanzadas" class="hidden" style="height:85vh" sandbox="allow-scripts"></iframe>
 </section>
 
 <!-- ============================ PLANNER ============================ -->
@@ -274,7 +274,7 @@ function renderReport(res) {
     <div class="kpi"><div class="k">CPA</div><div class="v">${money(k.cpa.value, cur)}</div></div>
     <div class="kpi"><div class="k">ROAS</div><div class="v">${k.roas.value == null ? "—" : nf(k.roas.value) + "×"}</div></div></div>
     <div class="row" style="margin-bottom:6px">${dec}</div>${alerts}
-    <iframe src="${esc(res.url)}" title="Dashboard" loading="lazy" style="margin-top:12px"></iframe></div>`;
+    <iframe src="${esc(res.url)}" title="Dashboard" loading="lazy" style="margin-top:12px" sandbox="allow-scripts"></iframe></div>`;
   loadReports();
 }
 
@@ -396,9 +396,10 @@ async function loadAdvanced(name) {
     ${card("+10 % gasto →", el.available ? `${nf(el.cpa_change_per_10pct_spend_pct, 1)} % CPA` : "—", el.available ? "elasticidad " + nf(el.elasticity) : `${el.days || 0} días`)}
   </div>${msgs.join("")}</div>`;
   const fr = $("#advFrame"); fr.classList.remove("hidden");
-  // Desplaza solo dentro del iframe (un #ancla desplazaría también la página y ocultaría el resumen)
-  fr.onload = () => { try { const el = fr.contentDocument.getElementById("advanced"); if (el) fr.contentWindow.scrollTo(0, el.offsetTop - 8); } catch {} };
-  fr.src = a.html_url;
+  // iframe aislado (sandbox): el informe no puede leer la app ni llamar a su API. Se navega al ancla dentro del iframe.
+  const y = window.scrollY;
+  fr.onload = () => window.scrollTo(0, y);
+  fr.src = a.html_url + "#advanced";
 }
 
 /* ---------------- planner ---------------- */
@@ -530,7 +531,14 @@ async function loadSettings() {
 }
 $("#btnSaveAcc").addEventListener("click", e => busy(e.currentTarget, async () => {
   let acc; try { acc = JSON.parse($("#accText").value); } catch (err) { throw new Error("JSON no válido: " + err.message); }
-  await api("/api/account", {account: acc}); toast("Configuración guardada"); await loadStatus(); await loadSettings();
+  try { await api("/api/account", {account: acc}); }
+  catch (err) {
+    if (!/CAMBIAR AUTOPILOTO/.test(err.message)) throw err;
+    const phrase = window.prompt("Vas a cambiar el autopiloto (acciones automáticas en tu cuenta de Meta).\nEscribe CAMBIAR AUTOPILOTO para confirmar:");
+    if (phrase !== "CAMBIAR AUTOPILOTO") throw new Error("Cambio del autopiloto cancelado");
+    await api("/api/account", {account: acc, confirm: phrase});
+  }
+  toast("Configuración guardada"); await loadStatus(); await loadSettings();
 }));
 
 /* ---------------- init ---------------- */

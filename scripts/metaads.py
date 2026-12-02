@@ -95,7 +95,7 @@ def cmd_doctor(_: list[str]) -> int:
 
 
 def cmd_serve(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="metaads serve")
+    ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads serve")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--open", action="store_true", help="Abre el navegador")
@@ -106,7 +106,7 @@ def cmd_serve(argv: list[str]) -> int:
 
 
 def cmd_plan(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="metaads plan", description="brief.json → plan + specs en PAUSED")
+    ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads plan", description="brief.json → plan + specs en PAUSED")
     ap.add_argument("brief")
     ap.add_argument("--out", help="Directorio donde guardar los specs generados")
     a = ap.parse_args(argv)
@@ -130,7 +130,7 @@ def cmd_plan(argv: list[str]) -> int:
 
 
 def cmd_autopilot(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="metaads autopilot", description=(
+    ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads autopilot", description=(
         "Ciclo diario. Sin --execute es una simulación completa. Con --execute pausa perdedores y crea iteraciones "
         "EN PAUSA solo si account.autopilot lo permite. Nunca activa ni sube presupuestos."))
     ap.add_argument("--account", help="config/account.json (por defecto)")
@@ -191,7 +191,7 @@ def cmd_autopilot(argv: list[str]) -> int:
 
 
 def cmd_approvals(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="metaads approvals", description=(
+    ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads approvals", description=(
         "Bandeja de aprobaciones del autopiloto. Aprobar REGISTRA la decisión (quién y cuándo); el cambio de "
         "presupuesto lo aplica la persona en Ads Manager. Activa además el enfriamiento de 48 h."))
     ap.add_argument("action", nargs="?", default="list", choices=["list", "approve", "reject", "postpone", "history"])
@@ -238,7 +238,7 @@ def cmd_approvals(argv: list[str]) -> int:
 
 
 def cmd_offer(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="metaads offer", description="Auditoría de oferta con la metodología Hormozi")
+    ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads offer", description="Auditoría de oferta con la metodología Hormozi")
     ap.add_argument("offer", help="JSON con la oferta (ver templates/oferta-hormozi.json)")
     a = ap.parse_args(argv)
     from meta_ads.config import load_json

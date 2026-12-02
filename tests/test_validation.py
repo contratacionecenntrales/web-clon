@@ -83,8 +83,50 @@ class ValidationTests(unittest.TestCase):
 
     def test_policy_flags(self):
         s = mutate(creatives__0__primary_text="¿Sufres de dolor de espalda? Resultados garantizados. Pierde 10 kg.")
-        pol = validate_spec(s).policy
-        self.assertGreaterEqual(len(pol), 3)
+        rep = validate_spec(s)
+        self.assertTrue(any("POLÍTICA (bloqueante)" in e for e in rep.errors))   # atributo personal → bloquea
+        self.assertGreaterEqual(len(rep.policy), 2)                                 # garantía y peso → avisos
+
+    def test_adversarial_policy_battery(self):
+        from meta_ads.policy import scan
+        must_flag = ["Sabemos que estás endeudado", "Para ti que sufres ansiedad", "Tienes diabetes?",
+                     "Te sobran unos kilos", "Cures diabetes", "Revierte la diabetes tipo 2",
+                     "Bitcoin, rentabilidad del 20% mensual", "risk-free investment", "Guaranteed results",
+                     "Are you gay?", "Lose weight fast", "Perca 10 kg", "Você tem dívidas?", "Ganhe R$ 5.000",
+                     "ＧＡＲＡＮＴＩＺＡＤＯＳ resultados", "Resultados g4rantizados", "Pi\u00aderde 10 kilos", "Pierde diez kilos",
+                     "▶️ reproducir", "Tienes 3 mensajes nuevos 🔔", "Cómo perder 8 kilos en 8 semanas",
+                     "Atención, mujeres de más de 40:", "Alumnos con 5.000€/mes", "Gana 3.000 € al mes"]
+        for t in must_flag:
+            self.assertTrue(scan(t), f"no detectado: {t!r}")
+        must_pass = ["Desde 9,99 €/mes", "Envío gratis, 4,95 € al mes", "Cura de jamón ibérico", "El Gordo de Navidad",
+                     "Precio garantizado", "Envío garantizado en 24 h", "¿Estás listo para el Black Friday?",
+                     "¿Eres de Madrid?", "Hacerlo todo tú sin complicarte", "Llenar tu agenda con 30 pacientes nuevos"]
+        for t in must_pass:
+            self.assertEqual(scan(t), [], f"falso positivo: {t!r}")
+
+    def test_budget_loopholes_closed(self):
+        s = mutate(adsets__0__lifetime_budget=99999, adsets__0__end_time="2027-12-31T00:00:00")
+        del s["adsets"][0]["daily_budget"]
+        s["adsets"][0]["start_time"] = "2027-12-30T00:00:00"
+        self.assertError(s, "aprobado")                                   # lifetime prorrateado cuenta para el tope
+        self.assertError(mutate(meta__approved_budget_daily=1e9), "tope de la cuenta", {"budget": {"max_daily_account": 300}})
+        self.assertTrue(any("Sin topes de cuenta" in w for w in validate_spec(EXAMPLE_SPEC).warnings))
+
+    def test_special_categories_enforced(self):
+        self.assertError(mutate(campaign__special_ad_categories=["FOO"]), "no válidas")
+        self.assertError(EXAMPLE_SPEC, "omite", {"special_ad_categories": ["FINANCIAL_PRODUCTS_SERVICES"]})
+        credit = mutate(creatives__0__primary_text="Préstamo rápido sin consultar ASNEF")
+        self.assertError(credit, "categoría especial")
+        s = mutate(campaign__special_ad_categories=["HOUSING"], campaign__special_ad_category_country=["ES"])
+        s["adsets"][0]["targeting"]["geo_locations"] = {"zips": [{"key": "ES:28001"}]}
+        self.assertError(s, "código postal")
+        s["adsets"][0]["targeting"]["geo_locations"] = {"custom_locations": [{"latitude": 40, "longitude": -3, "radius": 1}]}
+        self.assertError(s, "radio")
+        self.assertError(mutate(ads__0__effective_status="ACTIVE"), "effective_status")
+
+    def test_placeholders_case(self):
+        self.assertError(mutate(creatives__0__primary_text="Lorem ipsum dolor"), "pendiente")
+        self.assertEqual(validate_spec(mutate(creatives__0__primary_text="Tu tarea pendiente, hecha")).errors, [])
 
     def test_url_tag_macros_are_not_placeholders(self):
         self.assertEqual(validate_spec(EXAMPLE_SPEC).errors, [])

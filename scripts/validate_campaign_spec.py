@@ -19,7 +19,7 @@ from meta_ads.validation import validate_spec  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("spec")
     ap.add_argument("--account", help="config/account.json con topes y moneda")
     ap.add_argument("--json", action="store_true", help="Salida JSON")

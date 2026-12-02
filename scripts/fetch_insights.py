@@ -21,7 +21,7 @@ from meta_ads.fetcher import fetch, resolve_period  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--account")
     ap.add_argument("--list-accounts", action="store_true", help="Lista las cuentas publicitarias accesibles")
     ap.add_argument("--since")

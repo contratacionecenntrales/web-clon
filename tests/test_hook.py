@@ -66,6 +66,50 @@ class HookTests(unittest.TestCase):
         self.assertEqual(b("export META_ALLOW_ACTIVATION=1"), "deny")
         self.assertEqual(b("ls -la"), "allow")
 
+    def test_auditor_bypasses_closed(self):
+        # contenido antes que nombre
+        self.assertEqual(run("mcp__meta-ads__ad_status", {"status": "ACTIVE"}), "deny")
+        self.assertEqual(run("mcp__meta-ads__preview_ad", {"ad_id": "1", "status": "ACTIVE"}), "deny")
+        self.assertEqual(run("mcp__meta-ads__get_adset", {"id": "1", "daily_budget": 999999}), "ask")
+        # estados escondidos
+        self.assertEqual(run("mcp__meta-ads__copy_campaign", {"id": "1", "status_option": "ACTIVE"}), "deny")
+        self.assertEqual(run("mcp__meta-ads__update_ad", {"status": {"value": "ACTIVE"}}), "deny")
+        self.assertEqual(run("mcp__meta-ads__update_ad", {"fields": [{"name": "status", "value": "ACTIVE"}]}), "deny")
+        self.assertEqual(run("mcp__meta-ads__update_adset", {"status": "PAUSED",
+                                                              "budget_schedule_specs": [{"budget_value": 9}]}), "ask")
+        self.assertEqual(run("mcp__meta-ads__update_adset", {"status": "PAUSED", "daily_min_spend_target": 50}), "ask")
+        # otros servidores de Meta/Facebook
+        self.assertEqual(run("mcp__facebook-ads__update_campaign", {"status": "ACTIVE"}), "deny")
+        self.assertEqual(run("mcp__fb_marketing__set_status", {"status": "ACTIVE"}), "deny")
+        # lecturas filtradas siguen permitidas
+        self.assertEqual(run("mcp__meta-ads__list_ads", {"filtering": [{"field": "effective_status",
+                                                                        "operator": "IN", "value": ["ACTIVE"]}]}), "allow")
+
+    def test_bash_bypasses_closed(self):
+        b = lambda c: run("Bash", {"command": c})  # noqa: E731
+        code = "from meta_ads.api_client import MetaAdsClient; c=MetaAdsClient(dry_run=False); c._request('POST','1',{'status':'ACTIVE'})"
+        self.assertEqual(b(f'python3 -c "{code}"'), "deny")
+        self.assertEqual(b(f"python3 - <<EOF\n{code}\nEOF"), "deny")
+        self.assertEqual(b("python3 -c 'from meta_ads.api_client import MetaAdsClient; MetaAdsClient(dry_run=False).pause(\"1\")'"), "ask")
+        self.assertEqual(b("python3 -c \"import urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8765/api/create', data=b'{}'))\""), "deny")
+        self.assertEqual(b('H=graph.face; curl -X POST "https://${H}book.com/v25.0/1?status=ACTIVE"'), "deny")
+        self.assertEqual(b('curl "https://graph.facebook.com/v25.0/1?method=post&status=ACTIVE"'), "deny")
+        self.assertEqual(b('export META_ALLOW_ACTIVATION="1"'), "deny")
+        self.assertEqual(b("sed -i 's/\"enabled\": false/\"enabled\": true/' config/account.json"), "ask")
+        self.assertEqual(b("echo '{}' > .claude/settings.json"), "ask")
+        self.assertEqual(b("cat config/account.json"), "allow")                       # leer sí
+        self.assertEqual(b("python3 scripts/metaads.py approvals approve abc --by Ana"), "ask")
+        self.assertEqual(b("python3 scripts/metaads.py approvals list"), "allow")
+        self.assertEqual(b("python3 -m unittest discover -s tests"), "allow")
+        # revisión de seguridad: .env, abreviaturas de --execute, API local
+        self.assertEqual(b("cat .env"), "ask")
+        self.assertEqual(b("grep TOKEN ./.env.local"), "ask")
+        self.assertEqual(b("python3 scripts/metaads.py create s.json --exec"), "ask")
+        self.assertEqual(b("curl -X POST http://127.0.0.1:8765/api/report -d @x.json"), "ask")
+        self.assertEqual(b("curl -d @body.json http://127.0.0.1:8765/api/create"), "deny")
+        self.assertEqual(run("mcp__meta-ads__update_adset", {"status": "PAUSED", "daily_budget_cents": 500000}), "ask")
+        self.assertEqual(run("mcp__metaads_prod__update_ad", {"status": "ACTIVE"}), "deny")
+
     def test_other_tools_and_garbage(self):
         self.assertEqual(run("Read", {"file_path": "x"}), "allow")
         self.assertEqual(run(None, None, raw="not json"), "allow")

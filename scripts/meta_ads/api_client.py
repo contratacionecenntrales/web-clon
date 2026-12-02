@@ -95,6 +95,28 @@ def _regain_minutes(headers: Any) -> int:
     return found
 
 
+ALLOWED_GRAPH_HOSTS = {"graph.facebook.com", "graph-video.facebook.com"}
+
+
+def _safe_base(explicit: str | None, from_env: str | None) -> str:
+    """URL base de la Graph API. Desde el entorno solo se aceptan hosts oficiales de Meta por https (evita que un
+    .env manipulado redirija el token a otro servidor). Un base_url pasado por código (tests/simulación) puede ser
+    un servidor local (127.0.0.1/localhost)."""
+    if explicit:
+        u = urllib.parse.urlparse(explicit)
+        if u.scheme == "https" and u.hostname in ALLOWED_GRAPH_HOSTS:
+            return explicit.rstrip("/")
+        if u.hostname in ("127.0.0.1", "localhost", "::1"):
+            return explicit.rstrip("/")
+        raise MetaAPIError(f"base_url no permitida: {explicit!r} (solo graph.facebook.com por https o servidor local de pruebas)")
+    if from_env:
+        u = urllib.parse.urlparse(from_env)
+        if u.scheme != "https" or u.hostname not in ALLOWED_GRAPH_HOSTS:
+            raise MetaAPIError(f"META_GRAPH_URL no permitida: {from_env!r} (solo https://graph.facebook.com)")
+        return from_env.rstrip("/")
+    return DEFAULT_GRAPH
+
+
 def version_age_days(version: str, today: Any = None) -> int | None:
     import datetime as _dt
     rel = VERSION_RELEASED.get(version)
@@ -113,7 +135,7 @@ class MetaAdsClient:
         load_dotenv()
         self.token = access_token or os.environ.get("META_ACCESS_TOKEN", "")
         self.version = api_version or os.environ.get("META_API_VERSION") or DEFAULT_VERSION
-        self.base = (base_url or os.environ.get("META_GRAPH_URL") or DEFAULT_GRAPH).rstrip("/")
+        self.base = _safe_base(base_url, os.environ.get("META_GRAPH_URL"))
         self.dry_run = dry_run
         self.sleep = sleep
         self.timeout = timeout
@@ -207,13 +229,14 @@ class MetaAdsClient:
         if not self.token:
             raise MetaAPIError("Falta META_ACCESS_TOKEN")
         enc = self._encode(params)
-        enc["access_token"] = self.token
         url = self._url(path)
+        # El token va en la cabecera Authorization (nunca en la URL: no queda en logs, proxies ni paging.next)
+        auth = {"Authorization": f"Bearer {self.token}"}
         if method == "GET":
-            req = urllib.request.Request(url + "?" + urllib.parse.urlencode(enc), method="GET")
+            req = urllib.request.Request(url + "?" + urllib.parse.urlencode(enc), method="GET", headers=auth)
         else:
             req = urllib.request.Request(url, data=urllib.parse.urlencode(enc).encode(), method=method,
-                                         headers={"Content-Type": "application/x-www-form-urlencoded"})
+                                         headers={**auth, "Content-Type": "application/x-www-form-urlencoded"})
             self.log.append({"method": method, "path": path, "params": params})
         return self._open(req)
 
@@ -228,10 +251,15 @@ class MetaAdsClient:
             nxt = (res.get("paging") or {}).get("next")
             if not nxt:
                 return out
-            # La URL "next" ya incluye el token; solo se aceptan URLs del mismo host (evita fugas del token).
-            if urllib.parse.urlparse(nxt).netloc != urllib.parse.urlparse(self.base).netloc:
-                raise MetaAPIError("Paginación hacia un host inesperado; abortado")
-            res = self._open(urllib.request.Request(nxt, method="GET"))
+            # Solo se sigue paginación al MISMO esquema y host; se quita cualquier access_token de la URL y el
+            # token se envía por cabecera (evita fugas a hosts o esquemas inesperados).
+            pn, pb = urllib.parse.urlparse(nxt), urllib.parse.urlparse(self.base)
+            if (pn.scheme, pn.netloc) != (pb.scheme, pb.netloc):
+                raise MetaAPIError("Paginación hacia un host o esquema inesperado; abortado")
+            q = [(k, v) for k, v in urllib.parse.parse_qsl(pn.query, keep_blank_values=True) if k != "access_token"]
+            clean = urllib.parse.urlunparse(pn._replace(query=urllib.parse.urlencode(q)))
+            res = self._open(urllib.request.Request(clean, method="GET",
+                                                    headers={"Authorization": f"Bearer {self.token}"}))
         raise MetaAPIError(f"Más de {max_pages} páginas: acota el periodo o el nivel")
 
     # ------------------------------------------------------------------ Lectura

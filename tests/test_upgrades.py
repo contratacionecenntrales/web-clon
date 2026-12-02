@@ -124,6 +124,17 @@ class MemoryTests(unittest.TestCase):
         auto = [x for x in p["actions"] if x["type"] == "ITERATE" and x["mode"] == "AUTO"]
         self.assertTrue(auto and all(x["adset_id"] == "999" for x in auto))
 
+    def test_autopilot_never_creates_policy_risky_copy(self):
+        risky = dict(FULL_OFFER, dream_outcome="perder 10 kg", proof="Cura tu ansiedad en 7 días",
+                     guarantee="Resultados garantizados")
+        acc = dict(ACC, offer=risky)
+        p = autopilot.plan_actions(analysis(acc=acc), acc, TODAY, self.st)
+        from meta_ads.policy import scan
+        for a in p["actions"]:
+            if a["type"] == "ITERATE":
+                for v in a["variants"]:
+                    self.assertEqual([x for t in v.values() for x in scan(t)], [], v)
+
     def test_protect_by_id(self):
         acc = dict(ACC, autopilot=dict(ACC["autopilot"], protect_ids=["a1"]))
         p = autopilot.plan_actions(analysis(acc=acc), acc, TODAY)

@@ -155,6 +155,13 @@ class Row:
         return d
 
 
+def _iso_date(v: Any) -> str:
+    """Solo fechas AAAA-MM-DD (lo demás se descarta: evita inyección en informes y fechas corruptas)."""
+    import re
+    s = str(v or "").strip()[:10]
+    return s if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) else ""
+
+
 def detect_level(raw: dict[str, Any]) -> str:
     if raw.get("level"):
         return str(raw["level"])
@@ -215,7 +222,7 @@ def normalize(raw: dict[str, Any], conversion_event: str = "purchase", level: st
         adset_id=str(raw.get("adset_id") or raw.get("adset_name") or ""),
         adset_name=str(raw.get("adset_name") or ""),
         status=str(raw.get("effective_status") or raw.get("status") or ""),
-        date=str(raw.get("date_start") or ""), date_stop=str(raw.get("date_stop") or raw.get("date_start") or ""),
+        date=_iso_date(raw.get("date_start")), date_stop=_iso_date(raw.get("date_stop") or raw.get("date_start")),
         spend=num(raw.get("spend")), impressions=impressions, reach=reach,
         link_clicks=num(raw.get("inline_link_clicks", raw.get("link_clicks"))),
         conversions=conversions, conversion_value=conv_value,

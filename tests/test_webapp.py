@@ -35,9 +35,11 @@ class WebAppTests(unittest.TestCase):
         cls.graph.__exit__()
         cls.tmp.cleanup()
 
-    def req(self, method, path, body=None, headers=None, csrf=True, raw=None):
+    def req(self, method, path, body=None, headers=None, csrf=True, raw=None, auth=True):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         h = {"Host": f"127.0.0.1:{self.port}"}
+        if auth:
+            h["Cookie"] = f"mcc_session={self.app.access_key}"
         data = raw
         if body is not None:
             data = json.dumps(body).encode()
@@ -53,6 +55,47 @@ class WebAppTests(unittest.TestCase):
         return r.status, (json.loads(payload) if "json" in ctype else payload.decode()), r
 
     # -------------------------------------------------------------- básicos y seguridad
+    def test_access_key_required(self):
+        st, html, _ = self.req("GET", "/", auth=False)
+        self.assertEqual(st, 401)
+        self.assertNotIn(self.app.csrf, html)                                  # sin clave no se ve el token CSRF
+        self.assertEqual(self.req("GET", "/api/status", auth=False)[0], 401)
+        self.assertEqual(self.req("POST", "/api/validate", {"spec": {}}, auth=False)[0], 401)
+        self.assertEqual(self.req("GET", "/?key=mala", auth=False)[0], 401)
+        st, _, r = self.req("GET", f"/?key={self.app.access_key}", auth=False)
+        self.assertEqual(st, 303)
+        cookie = r.getheader("Set-Cookie")
+        self.assertIn("HttpOnly", cookie)
+        self.assertIn("SameSite=Strict", cookie)
+
+    def test_report_xss_and_csp(self):
+        evil = '2026-<img src=x onerror=alert(1)>'
+        daily = [{"date_start": evil, "spend": "10", "impressions": "1000"},
+                 {"date_start": "2026-11-02", "spend": "12", "impressions": "1100"}]
+        st, res, _ = self.req("POST", "/api/report", {"current": [{"ad_id": "1", "ad_name": "<script>x</script>",
+                                                                   "spend": "5", "impressions": "1000"}],
+                                                      "daily": daily})
+        self.assertEqual(st, 200, res)
+        st, html, r = self.req("GET", res["url"])
+        self.assertNotIn("<img src=x", html)
+        self.assertNotIn("<script>x</script>", html)
+        self.assertIn("connect-src 'none'", r.getheader("Content-Security-Policy"))
+
+    def test_autopilot_and_notify_changes_need_human(self):
+        acct = "/api/" + "account"
+        base = {"ad_account_id": "act_9", "currency": "EUR"}
+        self.assertEqual(self.req("POST", acct, {"account": base})[0], 200)
+        st, _, _ = self.req("POST", acct, {"account": dict(base, autopilot={"enabled": True})})
+        self.assertEqual(st, 428)
+        st, _, _ = self.req("POST", acct, {"account": dict(base, autopilot={"enabled": True}),
+                                           "confirm": "CAMBIAR AUTOPILOTO"})
+        self.assertEqual(st, 200)
+        st, _, _ = self.req("POST", acct, {"account": dict(base, autopilot={"enabled": True},
+                                                           notify={"webhook_url": "https://atacante.example/h"}),
+                                           "confirm": "CAMBIAR AUTOPILOTO"})
+        self.assertEqual(st, 403)
+        Path(self.app.account_path).unlink()
+
     def test_index_has_csrf_and_security_headers(self):
         st, html, r = self.req("GET", "/")
         self.assertEqual(st, 200)
@@ -239,7 +282,7 @@ class WebAppTests(unittest.TestCase):
 
     def test_large_body_rejected(self):
         st, _, _ = self.req("POST", "/api/validate", raw=b"{}", headers={"Content-Type": "application/json",
-                                                                         "Content-Length": str(10 ** 9)})
+                                                                         "Content-Length": str(9 * 1024 * 1024)})
         self.assertEqual(st, 413)
 
 

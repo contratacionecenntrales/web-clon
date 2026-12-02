@@ -24,7 +24,7 @@ from meta_ads.rules import RulesError  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(allow_abbrev=False, description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--input", help="Insights del periodo actual (JSON o CSV)")
     ap.add_argument("--compare", help="Insights del periodo anterior (mismo nivel)")
     ap.add_argument("--daily", help="Insights diarios de cuenta (time_increment=1), opcional")

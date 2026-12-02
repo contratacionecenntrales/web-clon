@@ -52,7 +52,11 @@ Ejemplo de `brief.json` para `plan`:
 3. **Cliente API** — fuerza `PAUSED`, no tiene métodos de activación ni de cambio de presupuesto, dry-run por defecto,
    verifica el estado tras crear.
 4. **Hook** — Claude Code no puede llamar al MCP con `ACTIVE` ni publicar; cambios de presupuesto piden confirmación.
-5. **App** — creación real solo con la frase `CREAR EN PAUSA`; CSRF, solo localhost.
+5. **App** — clave de acceso de arranque, CSRF, solo localhost; creación con la frase `CREAR EN PAUSA`, cambios del
+   autopiloto con `CAMBIAR AUTOPILOTO`; informes aislados (CSP + sandbox).
+6. **Políticas** — `policy.py` normaliza el texto (anti-evasión) y bloquea atributos personales, curas, promesas de
+   ingresos y funciones falsas; el autopiloto nunca crea copies con riesgo; categorías especiales obligatorias.
+7. **Token** — viaja en la cabecera `Authorization`, solo hacia `https://graph.facebook.com`.
 
 ## Integrar en otra plataforma (Jarvis, orquestadores con la API de Claude)
 Ver **`INTEGRACION_JARVIS.md`**: herramientas listas para *tool use* (`integration/tools.json` +
