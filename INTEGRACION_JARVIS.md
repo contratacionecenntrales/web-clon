@@ -1,7 +1,7 @@
 # Integración en Jarvis — Agencia de Meta Ads con Claude
 
 > **Para el agente que construye la plataforma.** Este paquete es una agencia de performance de Meta Ads completa
-> y probada (140+ tests). Aquí tienes cómo incrustarla. Léelo entero antes de integrar: la sección
+> y probada (178 tests). Aquí tienes cómo incrustarla. Léelo entero antes de integrar: la sección
 > **Contrato de seguridad** es obligatoria.
 
 ## 1. Qué es
@@ -34,7 +34,7 @@ scripts/metaads.py           ← CLI (doctor, serve, demo, report, fetch, plan, 
 .claude/                     ← agentes, comandos y hook para usarlo dentro de Claude Code
 config/                      ← decision_rules.json (umbrales y benchmarks) · account.example.json · env.example
 templates/ docs/ workflows/  ← plantillas de agencia, documentación y procedimientos
-tests/                       ← 140+ tests (incluye servidor simulado de la Graph API)
+tests/                       ← 178 tests (incluye servidor simulado de la Graph API)
 data/sample/                 ← datos FICTICIOS para demo
 ```
 
@@ -117,11 +117,11 @@ Abre el repo con Claude Code: `CLAUDE.md`, los 4 subagentes (`.claude/agents/`),
   `max_daily_per_adset` (topes que el auditor hace cumplir).
 - `config/decision_rules.json`: umbrales de pausar/escalar/iterar/fatiga y benchmarks del embudo (por cuenta con
   `decision_rules_overrides`).
-- Versión de Graph API: `META_API_VERSION` (por defecto v24.0; confirma la vigente en Meta).
+- Versión de Graph API: `META_API_VERSION` (por defecto v25.0; confirma la vigente en Meta).
 
 ## 6. Verificar la integración
 ```bash
-python3 -m unittest discover -s tests          # 140+ tests, deben pasar
+python3 -m unittest discover -s tests          # 178 tests, deben pasar
 python3 scripts/metaads.py doctor              # estado del entorno
 python3 scripts/metaads.py demo                # dashboard con datos ficticios
 python3 -c "from integration.jarvis_adapter import MetaAdsTools; import json; \

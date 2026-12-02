@@ -11,7 +11,7 @@ python3 scripts/metaads.py doctor                 # diagnóstico de instalación
 cp config/account.example.json config/account.json   # act_ID, píxel, evento, KPI, topes de presupuesto
 python3 scripts/metaads.py serve --open           # app web en http://127.0.0.1:8765
 python3 scripts/metaads.py demo                   # dashboard con datos ficticios
-python3 -m unittest discover -s tests             # 140+ tests
+python3 -m unittest discover -s tests             # 178 tests
 ```
 En Claude Code (con el MCP conectado, ver `docs/setup-meta-mcp.md`): `/crear-campana`, `/auditoria`, `/command-center`.
 
