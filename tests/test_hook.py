@@ -110,6 +110,18 @@ class HookTests(unittest.TestCase):
         self.assertEqual(run("mcp__meta-ads__update_adset", {"status": "PAUSED", "daily_budget_cents": 500000}), "ask")
         self.assertEqual(run("mcp__metaads_prod__update_ad", {"status": "ACTIVE"}), "deny")
 
+    def test_phase3_writes_need_confirmation(self):
+        b = lambda c: run("Bash", {"command": c})  # noqa: E731
+        self.assertEqual(b("python3 scripts/metaads.py leads capi --statuses c.csv --execute"), "ask")
+        self.assertEqual(b("python3 scripts/metaads.py --client acme leads capi --statuses c.csv --exec"), "ask")
+        self.assertEqual(b("python3 scripts/metaads.py --client acme create s.json --execute"), "ask")
+        self.assertEqual(b("python3 scripts/metaads.py leads capi --statuses c.csv"), "allow")      # dry-run
+        self.assertEqual(b("python3 scripts/metaads.py leads fetch --leads l.json"), "allow")
+        self.assertEqual(b("python3 -c 'c.send_conversions(\"1\", ev)'"), "ask")
+        self.assertEqual(b("python3 -c 'c.upload_image(\"act_1\", \"a.png\")'"), "ask")
+        self.assertEqual(b("python3 -c 'c.upload_video(\"act_1\", u); c._request(\"POST\",\"1\",{\"status\":\"ACTIVE\"})'"),
+                         "deny")
+
     def test_other_tools_and_garbage(self):
         self.assertEqual(run("Read", {"file_path": "x"}), "allow")
         self.assertEqual(run(None, None, raw="not json"), "allow")

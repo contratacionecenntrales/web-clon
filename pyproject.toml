@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meta-ads-agency"
+version = "3.0.0"
+description = "Agencia de performance de Meta Ads con Human-in-the-Loop: análisis, autopiloto, leads y creación en PAUSED"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []          # solo librería estándar
+classifiers = ["Programming Language :: Python :: 3", "Private :: Do Not Upload"]
+
+[project.scripts]
+metaads = "metaads:main"
+
+[tool.setuptools]
+package-dir = {"" = "scripts"}
+packages = ["meta_ads"]
+py-modules = ["metaads", "command_center", "fetch_insights", "validate_campaign_spec", "create_from_spec",
+              "make_sample_data"]
+
+[tool.setuptools.package-data]
+meta_ads = ["static/*.html"]

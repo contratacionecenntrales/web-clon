@@ -122,6 +122,17 @@ section{margin-top:24px}h2{font-size:15px;margin:0 0 10px;text-transform:upperca
 .alerts li{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--neutral);border-radius:8px;padding:8px 12px}
 .alerts li.critical{border-left-color:var(--critical)}.alerts li.serious{border-left-color:var(--serious)}.alerts li.warning{border-left-color:var(--warning)}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.filters .compact{margin-left:auto}
+table.compact .x{display:none}
+@media (max-width:720px){#decisions .x{display:none}}
+.todos{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.todo{border:1px solid var(--border);border-left:4px solid var(--neutral);border-radius:8px;padding:10px 12px;background:var(--surface)}
+.todo.good{border-left-color:var(--good)}.todo.warning{border-left-color:var(--warning)}.todo.critical{border-left-color:var(--critical)}
+.todo h3{margin:0 0 6px;font-size:14px;display:flex;gap:6px;align-items:baseline}
+.todo h3 i{font-style:normal}.todo h3 span{margin-left:auto;font-weight:500;color:var(--text2);font-variant-numeric:tabular-nums}
+.todo ul{margin:0;padding:0;list-style:none;font-size:13px}.todo li{padding:4px 0;border-top:1px solid var(--border)}
+.todo li small{display:block;color:var(--text2)}.todo li.more{color:var(--text2)}
+.calm{color:var(--text2);margin:0}
 .filters button{font:inherit;font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);cursor:pointer}
 .filters button[aria-pressed="true"]{border-color:var(--text);font-weight:600}
 .tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--border);border-radius:12px}
@@ -144,8 +155,11 @@ document.querySelectorAll('[data-tip]').forEach(el=>{
  el.addEventListener('mousemove',e=>{tip.textContent=el.dataset.tip;tip.style.opacity=1;
   tip.style.left=Math.min(e.clientX+12,innerWidth-330)+'px';tip.style.top=(e.clientY+14)+'px'});
  el.addEventListener('mouseleave',()=>tip.style.opacity=0)});
-document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('click',()=>{
- document.querySelectorAll('.filters button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+document.querySelector('[data-compact]')?.addEventListener('click',e=>{
+ const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);
+ document.getElementById('decisions').classList.toggle('compact',on)});
+document.querySelectorAll('.filters button[data-f]').forEach(b=>b.addEventListener('click',()=>{
+ document.querySelectorAll('.filters button[data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));
  const f=b.dataset.f;document.querySelectorAll('#decisions tbody tr').forEach(tr=>{tr.hidden=!(f==='ALL'||tr.dataset.d===f)})}));
 """
 
@@ -194,9 +208,28 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
             f'<td class="l name">{html.escape(it["name"])}<small>{sub}</small></td>'
             f'<td>{fmt(it["spend"], "money", cur)}</td><td>{fmt(it["conversions"], "int")}</td>'
             f'<td>{fmt(it["cpa"], "money", cur)}</td><td>{fmt(it["roas"], "x")}</td>'
-            f'<td>{fmt(it["ctr_link"], "pct")}</td><td>{fmt(it["cpm"], "money", cur)}</td>'
-            f'<td>{fmt(it["frequency"], "dec")}</td><td>{fmt(it["hook_rate"], "pct")}</td><td>{fmt(it["hold_rate"], "pct")}</td>'
+            f'<td class="x">{fmt(it["ctr_link"], "pct")}</td><td class="x">{fmt(it["cpm"], "money", cur)}</td>'
+            f'<td class="x">{fmt(it["frequency"], "dec")}</td><td class="x">{fmt(it["hook_rate"], "pct")}</td>'
+            f'<td class="x">{fmt(it["hold_rate"], "pct")}</td>'
             f'<td class="reasons">{reasons}<br><strong>→</strong> {sugg}</td></tr>')
+
+    # «Acciones de hoy»: lo único que hay que hacer, en una tarjeta por acción (sin las 12 columnas)
+    todo = [it for it in a["items"] if it["decision"] in (KILL, SCALE, ITERATE)]
+    cards = []
+    for d, verb in ((KILL, "Pausar"), (SCALE, "Escalar +20 % (aprobación)"), (ITERATE, "Iterar creatividad")):
+        group = [it for it in todo if it["decision"] == d]
+        if not group:
+            continue
+        cls, icon = DECISION_STYLE.get(d, ("neutral", "●"))
+        total = sum(it["spend"] for it in group)
+        lis = "".join(
+            f'<li><b>{html.escape(it["name"])}</b> · {fmt(it["spend"], "money", cur)} · CPA {fmt(it["cpa"], "money", cur)}'
+            f'<small>{html.escape((it["reasons"] or [""])[0])}</small></li>' for it in group[:6])
+        more = f'<li class="more">+{len(group) - 6} más en la tabla</li>' if len(group) > 6 else ""
+        cards.append(f'<div class="todo {cls}"><h3><i aria-hidden="true">{icon}</i> {verb} · {len(group)} '
+                     f'<span>{fmt(total, "money", cur)}</span></h3><ul>{lis}{more}</ul></div>')
+    todo_html = ("".join(cards) if cards else
+                 '<p class="calm">Sin acciones hoy: nada que pausar, escalar ni iterar con los umbrales actuales.</p>')
 
     ref = a.get("reference_cpa")
     ref_note = (f" · CPA de referencia {fmt(ref, 'money', cur)}" + (" (implícito: AOV / ROAS objetivo)"
@@ -211,12 +244,13 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
 <title>Meta Ads Command Center</title><style>{CSS}{ADV_CSS}</style></head><body><main>
 <header><h1>{title}</h1><p>{period} · {comp} · Evento: {html.escape(str(acc.get("conversion_event") or "—"))} · Nivel: {html.escape(str(a["level"]))}</p>
 <span class="badge-safe">Solo lectura · las acciones son propuestas que requieren aprobación humana</span></header>
+<section aria-labelledby="todo-h"><h2 id="todo-h">Acciones de hoy</h2><div class="todos">{todo_html}</div></section>
 <section><h2>KPIs de la cuenta</h2><div class="tiles">{"".join(tiles)}</div></section>
 <section><h2>Alertas</h2><ul class="alerts">{alerts}</ul></section>
 <section><h2>Tendencias</h2><div class="charts">{"".join(charts)}</div></section>
-<section><h2>Decisiones por {"anuncio" if a["level"] == "ad" else html.escape(str(a["level"]))}</h2><div class="filters">{"".join(filters)}</div>
+<section><h2>Decisiones por {"anuncio" if a["level"] == "ad" else html.escape(str(a["level"]))}</h2><div class="filters">{"".join(filters)}<button class="compact" data-compact aria-pressed="false">Vista compacta</button></div>
 <div class="tablewrap"><table id="decisions"><thead><tr><th class="l">Decisión</th><th class="l">Nombre</th><th>Inversión</th><th>Conv.</th><th>CPA</th><th>ROAS</th>
-<th>CTR link</th><th>CPM</th><th>Frec.</th><th>Hook</th><th>Hold</th><th class="l">Motivo → acción propuesta</th></tr></thead>
+<th class="x">CTR link</th><th class="x">CPM</th><th class="x">Frec.</th><th class="x">Hook</th><th class="x">Hold</th><th class="l">Motivo → acción propuesta</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></section>
 {render_advanced(a.get("advanced"), cur)}
 <footer>Generado {generated_at} · Umbrales: config/decision_rules.json{ref_note}{reach_note}</footer>

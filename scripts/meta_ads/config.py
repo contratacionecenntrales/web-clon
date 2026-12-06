@@ -9,12 +9,36 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = ROOT / "config"
-REPORTS_DIR = ROOT / "reports"
+CLIENTS_DIR = CONFIG_DIR / "clients"
+CLIENT_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,40}")
+
+
+def client_env(name: str) -> dict[str, str]:
+    """Rutas aisladas de un cliente (agencia multicuenta): config/clients/<name>.json y data/clients/<name>/…
+
+    Cada cliente tiene su propia cuenta, estado del autopiloto, aprobaciones, datos crudos, leads e informes:
+    nada se mezcla entre clientes.
+    """
+    if not CLIENT_RE.fullmatch(name or ""):
+        raise ValueError(f"Nombre de cliente no válido: {name!r} (minúsculas, números, - y _)")
+    base = ROOT / "data" / "clients" / name
+    return {"META_ADS_CLIENT": name, "META_ADS_ACCOUNT": str(CLIENTS_DIR / f"{name}.json"),
+            "META_ADS_STATE_DIR": str(base / "state"), "META_ADS_RAW_DIR": str(base / "raw"),
+            "META_ADS_LEADS_DIR": str(base / "leads"), "META_ADS_REPORTS_DIR": str(ROOT / "reports" / name)}
+
+
+def list_clients() -> list[str]:
+    return sorted(p.stem for p in CLIENTS_DIR.glob("*.json") if CLIENT_RE.fullmatch(p.stem))
+
+
+CLIENT = os.environ.get("META_ADS_CLIENT") or ""
+REPORTS_DIR = Path(os.environ.get("META_ADS_REPORTS_DIR") or ROOT / "reports")
 RAW_DIR = Path(os.environ.get("META_ADS_RAW_DIR") or ROOT / "data" / "raw")
 STATE_DIR = Path(os.environ.get("META_ADS_STATE_DIR") or ROOT / "data" / "state")
+LEADS_DIR = Path(os.environ.get("META_ADS_LEADS_DIR") or ROOT / "data" / "leads")
 SPECS_DIR = ROOT / "specs"
 SAMPLE_DIR = ROOT / "data" / "sample"
-ACCOUNT_PATH = CONFIG_DIR / "account.json"
+ACCOUNT_PATH = Path(os.environ.get("META_ADS_ACCOUNT") or CONFIG_DIR / "account.json")
 ACCOUNT_EXAMPLE = CONFIG_DIR / "account.example.json"
 
 
@@ -63,6 +87,17 @@ def check_account(data: Any) -> list[str]:
             ZoneInfo(str(tz))
         except Exception:  # noqa: BLE001
             out.append(f"timezone '{tz}' no es una zona IANA válida (p. ej. Europe/Madrid)")
+    forms = data.get("lead_form_ids")
+    if forms is not None and (not isinstance(forms, list) or not all(re.fullmatch(r"\d+", str(f)) for f in forms)):
+        out.append("lead_form_ids debe ser una lista de ids numéricos de formularios")
+    cc = data.get("phone_country_code")
+    if cc is not None and not re.fullmatch(r"\d{1,3}", str(cc)):
+        out.append("phone_country_code debe ser el prefijo sin '+' (p. ej. 34)")
+    names = data.get("capi_event_names")
+    if names is not None and (not isinstance(names, dict) or
+                              not set(names) <= {"qualified", "appointment", "sale"} or
+                              not all(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{1,49}", str(v)) for v in names.values())):
+        out.append("capi_event_names: claves qualified/appointment/sale y nombres de evento alfanuméricos")
     kpi = data.get("kpi", {})
     if kpi and not isinstance(kpi, dict):
         out.append("kpi debe ser un objeto")

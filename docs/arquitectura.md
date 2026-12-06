@@ -18,6 +18,7 @@ scripts/
     ├── hormozi.py       oferta: Ecuación de Valor, Grand Slam, MAGIC, imanes de leads, hooks Hook→Retain→Reward
     ├── autopilot.py     ciclo diario: salvaguardas → pausar perdedores → iterar en PAUSED → proponer escalados
     ├── state.py         memoria por cuenta (SQLite): idempotencia, enfriamientos, aprobaciones, ganadores
+    ├── leads.py         leads (PII separada), estados del CRM, € por lead cualificado, eventos CAPI, webhooks firmados
     ├── notify.py        notificaciones por webhook (Slack/Make/Zapier/n8n)
     ├── advanced.py      métricas avanzadas: embudo, POAS, ritmo, Pareto, ángulo/formato/hook, estadística, elasticidad, video, desgloses
     ├── report_html.py   dashboard HTML autocontenido + resumen Markdown
@@ -68,5 +69,6 @@ Brief ─► planner ─► spec (PAUSED, copies PENDIENTE) ─► agente creati
 | `test_webapp.py` | API de la app: CSRF, Host, path traversal, informes, CSV, plan, validar, crear con frase, cuenta |
 | `test_integration_adapter.py` | capa Jarvis: esquemas ↔ implementación, errores sin excepciones, análisis, creación solo con aprobación de la plataforma |
 | `test_leads_autopilot.py` | metodología de oferta (no inventa pruebas/garantías), leads con formulario, CRM, autopiloto (salvaguardas, ejecución contra Meta simulada sin activar ni tocar presupuestos) |
+| `test_phase3.py` | leads y PII enmascarada, importes ES/EN, CRM, eventos CAPI (hash, 7 días, deduplicación), webhooks (firma, verificación), informes asíncronos, subida de imágenes/vídeos (confinada a `assets/`, antes de la campaña, sin mutar el spec), Conversions API en dry-run, multicliente y CLI `leads` |
 | `test_upgrades.py` | configuración estricta, memoria/idempotencia, enfriamientos, iteraciones solo en TEST, protección por ID, bloqueo concurrente, notificaciones, gramática y políticas de copies en 4 ofertas (incl. salud e ingresos), formulario y seguimiento |
 | `test_cli.py` | CLI como la usa una persona (subprocess), incluido `serve` |

@@ -38,6 +38,7 @@ from meta_ads.config import check_account, load_account  # noqa: E402
 from meta_ads.creator import create_from_spec  # noqa: E402
 from meta_ads.csv_import import load_crm_any, load_rows_any  # noqa: E402
 from meta_ads.fetcher import fetch, resolve_period  # noqa: E402
+from meta_ads import leads as lead_lib  # noqa: E402
 from meta_ads.hormozi import followup_scripts, form_spec, hooks as offer_hooks, offer_audit  # noqa: E402
 from meta_ads.planner import PlanError, plan  # noqa: E402
 from meta_ads.reporting import build_report  # noqa: E402
@@ -373,7 +374,112 @@ class MetaAdsTools:
                               "Revisa los objetos ya creados (en PAUSED) y corrige antes de repetir: no relances "
                               "el mismo spec sin comprobar, podrías duplicar.")}
 
+    # ------------------------------------------------------------------ leads (sin datos personales hacia el modelo)
+    def _load_leads(self, a: dict, acc: dict[str, Any]) -> list[dict[str, Any]]:
+        raw = a.get("leads")
+        if isinstance(raw, str) and raw.strip():
+            raw = json.loads(raw)
+        if raw in (None, "", []):
+            forms = [str(f) for f in (a.get("form_ids") or acc.get("lead_form_ids") or [])]
+            if not forms:
+                raise ToolError("Sin leads: pasa 'leads' (filas de la Graph API/MCP) o 'form_ids' "
+                                "(o configura lead_form_ids en la cuenta)", hint="form_ids: ids numéricos")
+            days = a.get("days", 30)
+            if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= 90:
+                raise ToolError("days debe ser un entero entre 1 y 90")
+            client = self.client_factory(dry_run=True)          # solo lectura
+            since = int(dt.datetime.now(dt.timezone.utc).timestamp()) - days * 86400
+            raw = [r | {"form_id": r.get("form_id") or f} for f in forms for r in client.leads(f, since)]
+        if not isinstance(raw, list):
+            raise ToolError("'leads' debe ser una lista de leads")
+        leads = lead_lib.normalize_leads(raw, str(acc.get("phone_country_code", "34")))
+        st = a.get("statuses")
+        if isinstance(st, list):
+            st = json.dumps(st)
+        if isinstance(st, str) and st.strip():
+            leads = lead_lib.merge_statuses(leads, lead_lib.load_lead_statuses(st))
+        return leads
+
+    def _t_meta_ads_lead_quality(self, a: dict) -> dict:
+        acc = self.account()
+        leads = self._load_leads(a, acc)
+        spend = None
+        if a.get("insights") not in (None, "", []):
+            rows = self._rows(a["insights"], acc.get("conversion_event") or "lead", "insights") or []
+            spend = {}
+            for r in rows:
+                k = str(r.get("ad_id") or r.get("id") or "")
+                try:
+                    spend[k] = spend.get(k, 0.0) + float(r.get("spend") or 0)
+                except (TypeError, ValueError):
+                    continue
+        q = lead_lib.quality_by_ad(leads, spend)
+        for r in q:
+            r["ad_name"] = _u(r["ad_name"])
+        stages: dict[str, int] = {}
+        for lead in leads:
+            stages[lead.get("stage", "new")] = stages.get(lead.get("stage", "new"), 0) + 1
+        return {"leads": len(leads), "stages": stages, "by_ad": q[:MAX_ITEMS], "truncated": len(q) > MAX_ITEMS,
+                "crm_rows": lead_lib.to_crm_rows(leads)[:200],
+                "privacy": "Sin datos personales: la plataforma conserva los leads; el modelo solo ve agregados.",
+                "next_step": "Usa crm_rows como 'crm' en meta_ads_analyze/meta_ads_autopilot para decidir por "
+                             "coste por lead cualificado, no por CPL."}
+
+    def _t_meta_ads_lead_quality_sync(self, a: dict) -> dict:
+        acc = self.account()
+        dataset = str(a.get("dataset_id") or acc.get("pixel_id") or "")
+        if not dataset.isdigit():
+            raise ToolError("Falta dataset_id (o pixel_id en la cuenta)", hint="Id numérico del dataset/píxel")
+        if not a.get("statuses"):
+            raise ToolError("Falta 'statuses' (export del CRM con el estado de cada lead)")
+        leads = self._load_leads(a, acc)
+        pack = lead_lib.build_capi_events(leads, str(a.get("crm_name") or "CRM")[:50], acc.get("capi_event_names"),
+                                          acc.get("currency", "EUR"))
+        test_code = a.get("test_event_code")
+        info = {"dataset_id": dataset, "events": pack["count"], "by_event": pack["by_event"],
+                "skipped": pack["skipped"], "test_event_code": test_code}
+        if not a.get("execute") or not pack["events"]:
+            res = self.client_factory(dry_run=True).send_conversions(dataset, pack["events"], test_code) \
+                if pack["events"] else {"events_received": 0}
+            return {"status": "DRY_RUN", **info, "would_send": res["events_received"],
+                    "next_step": "Con execute=true la plataforma pide aprobación a una persona antes de enviar."}
+        req = {"action": "ENVIAR CALIDAD DE LEADS A META (Conversions API, datos hasheados; no genera gasto)", **info}
+        if self.approval_callback is None:
+            return {"status": "REQUIERE_APROBACION_HUMANA", **info, "sent": False}
+        if self.approval_callback(req) is not True:
+            return {"status": "RECHAZADO_POR_HUMANO", **info, "sent": False}
+        res = self.client_factory(dry_run=False).send_conversions(dataset, pack["events"], test_code)
+        return {"status": "ENVIADO", **info, "sent": True, "events_received": res["events_received"],
+                "meta_messages": [_u(m) for m in res["messages"][:10]]}
+
     # ------------------------------------------------------------------ funciones SOLO de la plataforma (no son tools)
+    def handle_leadgen_webhook(self, body: bytes, signature_header: str | None, app_secret: str,
+                               fetch: bool = True) -> dict[str, Any]:
+        """Endpoint de webhooks `leadgen` de la PLATAFORMA (debe ser público y https).
+
+        Verifica X-Hub-Signature-256 con el app secret (sin firma válida → rechaza), extrae los leadgen_id y, si
+        fetch=True, descarga cada lead. Devuelve los leads normalizados CON datos personales para el CRM de la
+        plataforma: no los pases al modelo (usa lead_lib.public_view si necesitas mostrarlos).
+        """
+        if not lead_lib.verify_signature(body, signature_header, app_secret):
+            return {"ok": False, "error": "Firma no válida", "status_code": 403}
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return {"ok": False, "error": "Cuerpo no JSON", "status_code": 400}
+        notes = lead_lib.parse_leadgen_webhook(payload)
+        leads: list[dict[str, Any]] = []
+        errors: list[str] = []
+        if fetch and notes:
+            client = self.client_factory(dry_run=True)          # solo lectura
+            for n in notes[:100]:
+                try:
+                    leads.append(client.lead(n["leadgen_id"]))
+                except MetaAPIError as e:
+                    errors.append(f"{n['leadgen_id']}: {e}")
+        acc = self._account or {}
+        return {"ok": True, "status_code": 200, "notifications": notes, "errors": errors,
+                "leads": lead_lib.normalize_leads(leads, str(acc.get("phone_country_code", "34")))}
     def decide_approval(self, proposal_id: str, decision: str, decided_by: str, note: str = "") -> dict[str, Any]:
         """La plataforma la llama cuando una PERSONA aprueba/rechaza una propuesta en su interfaz.
         Registrar la aprobación no cambia nada en Meta: la persona aplica el cambio de presupuesto en Ads Manager

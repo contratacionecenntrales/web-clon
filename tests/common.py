@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 _TMP = tempfile.mkdtemp(prefix="metaads_tests_")
 os.environ.setdefault("META_ADS_STATE_DIR", os.path.join(_TMP, "state"))
 os.environ.setdefault("META_ADS_RAW_DIR", os.path.join(_TMP, "raw"))
+os.environ.setdefault("META_ADS_LEADS_DIR", os.path.join(_TMP, "leads"))
+os.environ.setdefault("META_ADS_ASSETS_DIR", os.path.join(_TMP, "assets"))
+os.makedirs(os.environ["META_ADS_ASSETS_DIR"], exist_ok=True)
 SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))

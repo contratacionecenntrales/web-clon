@@ -495,5 +495,140 @@
       ],
       "additionalProperties": false
     }
+  },
+  {
+    "name": "meta_ads_lead_quality",
+    "description": "Calidad REAL de los leads por anuncio: une los leads de los formularios instantáneos con los estados del CRM y devuelve leads, % basura, cualificados, ventas y coste por lead cualificado (si pasas insights con gasto). Nunca devuelve datos personales. Devuelve crm_rows para usar como 'crm' en meta_ads_analyze o meta_ads_autopilot. Solo lectura.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "leads": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Filas de leads de la Graph API o del MCP (id, created_time, field_data, ad_id…). Si se omite, se descargan con form_ids."
+        },
+        "form_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "description": "Formularios a descargar (por defecto lead_form_ids de la cuenta)"
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90
+        },
+        "statuses": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Export del CRM por lead: lead_id/email/teléfono + estado (nuevo, cualificado, cita, venta, basura) + valor + fecha. CSV o JSON."
+        },
+        "insights": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Insights a nivel anuncio del mismo periodo (para el gasto)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "meta_ads_lead_quality_sync",
+    "description": "Envía a Meta (Conversions API) las etapas del CRM de cada lead (cualificado, cita, venta) con datos hasheados SHA-256, para que Meta optimice hacia leads que compran (conversion leads). No genera gasto. execute=false (por defecto) solo prepara y cuenta los eventos. Con execute=true la PLATAFORMA pide aprobación a una persona; sin aprobación no se envía nada. Usa test_event_code para una prueba en Events Manager.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "leads": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Filas de leads de la Graph API o del MCP (id, created_time, field_data, ad_id…). Si se omite, se descargan con form_ids."
+        },
+        "form_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]+$"
+          },
+          "description": "Formularios a descargar (por defecto lead_form_ids de la cuenta)"
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90
+        },
+        "statuses": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Export del CRM por lead: lead_id/email/teléfono + estado (nuevo, cualificado, cita, venta, basura) + valor + fecha. CSV o JSON."
+        },
+        "dataset_id": {
+          "type": "string",
+          "pattern": "^[0-9]+$",
+          "description": "Dataset/píxel (por defecto pixel_id de la cuenta)"
+        },
+        "crm_name": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "test_event_code": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9]{3,40}$"
+        },
+        "execute": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "statuses"
+      ],
+      "additionalProperties": false
+    }
   }
 ]

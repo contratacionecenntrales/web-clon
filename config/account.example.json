@@ -8,6 +8,13 @@
   "page_id": "000000000000000",
   "instagram_actor_id": "000000000000000",
   "pixel_id": "000000000000000",
+  "lead_form_ids": [],
+  "phone_country_code": "34",
+  "capi_event_names": {
+    "qualified": "QualifiedLead",
+    "appointment": "Schedule",
+    "sale": "Purchase"
+  },
   "conversion_event": "purchase",
   "gross_margin": 0.6,
   "kpi": {

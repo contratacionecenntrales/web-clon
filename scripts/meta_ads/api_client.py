@@ -8,6 +8,8 @@ Seguridad por diseño:
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import re
@@ -117,6 +119,16 @@ def _safe_base(explicit: str | None, from_env: str | None) -> str:
     return DEFAULT_GRAPH
 
 
+def _loggable(params: dict[str, Any]) -> dict[str, Any]:
+    """Copia para el log sin binarios ni datos personales (bytes de imagen, eventos CAPI con hashes)."""
+    out = dict(params)
+    if "bytes" in out:
+        out["bytes"] = f"<{len(str(out['bytes']))} caracteres base64>"
+    if "data" in out and isinstance(out["data"], list):
+        out["data"] = f"<{len(out['data'])} eventos>"
+    return out
+
+
 def version_age_days(version: str, today: Any = None) -> int | None:
     import datetime as _dt
     rel = VERSION_RELEASED.get(version)
@@ -222,9 +234,10 @@ class MetaAdsClient:
         elif peak >= 75:
             self.sleep(5)
 
-    def _request(self, method: str, path: str, params: dict[str, Any]) -> dict[str, Any]:
-        if method == "POST" and self.dry_run:
-            self.log.append({"method": method, "path": path, "params": params})
+    def _request(self, method: str, path: str, params: dict[str, Any], read_post: bool = False) -> dict[str, Any]:
+        # read_post: POST que solo LEE (p. ej. lanzar un informe asíncrono de insights): se envía también en dry-run.
+        if method == "POST" and self.dry_run and not read_post:
+            self.log.append({"method": method, "path": path, "params": _loggable(params)})
             return {"id": f"DRYRUN_{len(self.log)}", "dry_run": True}
         if not self.token:
             raise MetaAPIError("Falta META_ACCESS_TOKEN")
@@ -237,7 +250,8 @@ class MetaAdsClient:
         else:
             req = urllib.request.Request(url, data=urllib.parse.urlencode(enc).encode(), method=method,
                                          headers={**auth, "Content-Type": "application/x-www-form-urlencoded"})
-            self.log.append({"method": method, "path": path, "params": params})
+            if not read_post:
+                self.log.append({"method": method, "path": path, "params": _loggable(params)})
         return self._open(req)
 
     def get(self, path: str, **params: Any) -> dict[str, Any]:
@@ -298,6 +312,52 @@ class MetaAdsClient:
             r["_attribution"] = win        # metadato: con qué ventana se calculó (para comparar periodos)
         return rows
 
+    def insights_async(self, account_id: str, since: str, until: str, level: str = "ad",
+                       time_increment: int | str | None = None, breakdowns: str | None = None,
+                       attribution: list[str] | None = None, poll_seconds: float = 5, max_wait: float = 900
+                       ) -> list[dict[str, Any]]:
+        """Informe asíncrono (/insights con POST → report_run_id → sondeo → resultados).
+
+        Para periodos largos, nivel anuncio con muchos objetos o desgloses pesados, donde el modo síncrono de Meta
+        devuelve timeouts o «Please reduce the amount of data». Solo lectura (se envía también en dry-run).
+        """
+        if not re.fullmatch(r"act_\d+", account_id):
+            raise MetaAPIError(f"account_id no válido: {account_id!r} (formato act_123)")
+        params: dict[str, Any] = {
+            "level": level, "fields": ",".join(self.INSIGHT_FIELDS),
+            "time_range": {"since": since, "until": until},
+            "action_attribution_windows": list(attribution or DEFAULT_ATTRIBUTION),
+        }
+        if time_increment:
+            params["time_increment"] = time_increment
+        if breakdowns:
+            if not re.fullmatch(r"[a-z_]+(,[a-z_]+)*", breakdowns):
+                raise MetaAPIError(f"breakdowns no válido: {breakdowns!r}")
+            params["breakdowns"] = breakdowns
+        run = self._request("POST", f"{account_id}/insights", params, read_post=True)
+        run_id = str(run.get("report_run_id") or "")
+        if not re.fullmatch(r"\d+", run_id):
+            raise MetaAPIError(f"Meta no devolvió report_run_id: {str(run)[:200]}")
+        waited = 0.0
+        while True:
+            st = self.get(run_id, fields="async_status,async_percent_completion")
+            status = str(st.get("async_status", ""))
+            if status == "Job Completed":
+                break
+            if status in ("Job Failed", "Job Skipped"):
+                raise MetaAPIError(f"Informe asíncrono {run_id}: {status}")
+            if waited >= max_wait:
+                raise MetaAPIError(f"Informe asíncrono {run_id} sin terminar tras {int(max_wait)} s "
+                                   f"({st.get('async_percent_completion', '?')} %); reintenta más tarde")
+            self.sleep(poll_seconds)
+            waited += poll_seconds
+        rows = self.get_all(f"{run_id}/insights", limit=500)
+        win = ",".join(attribution or DEFAULT_ATTRIBUTION)
+        for r in rows:
+            r["level"] = level
+            r["_attribution"] = win
+        return rows
+
     def statuses(self, account_id: str, level: str = "ad") -> dict[str, str]:
         edge = {"campaign": "campaigns", "adset": "adsets", "ad": "ads"}[level]
         rows = self.get_all(f"{account_id}/{edge}", fields="id,name,effective_status", limit=500)
@@ -305,6 +365,97 @@ class MetaAdsClient:
 
     def read_status(self, object_id: str) -> dict[str, Any]:
         return self.get(object_id, fields="id,name,status,effective_status")
+
+    # ------------------------------------------------------------------ Leads (lectura)
+    LEAD_FIELDS = "id,created_time,field_data,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,form_id," \
+                  "is_organic,platform"
+
+    def leadgen_forms(self, page_id: str) -> list[dict[str, Any]]:
+        if not re.fullmatch(r"\d+", str(page_id)):
+            raise MetaAPIError(f"page_id no válido: {page_id!r}")
+        return self.get_all(f"{page_id}/leadgen_forms", fields="id,name,status,leads_count,created_time", limit=100)
+
+    def leads(self, form_id: str, since_ts: int | None = None, max_pages: int = 200) -> list[dict[str, Any]]:
+        """Leads de un formulario instantáneo (requiere leads_retrieval y acceso a la página)."""
+        if not re.fullmatch(r"\d+", str(form_id)):
+            raise MetaAPIError(f"form_id no válido: {form_id!r}")
+        params: dict[str, Any] = {"fields": self.LEAD_FIELDS, "limit": 500}
+        if since_ts:
+            params["filtering"] = [{"field": "time_created", "operator": "GREATER_THAN", "value": int(since_ts)}]
+        return self.get_all(f"{form_id}/leads", max_pages=max_pages, **params)
+
+    def lead(self, lead_id: str) -> dict[str, Any]:
+        if not re.fullmatch(r"\d+", str(lead_id)):
+            raise MetaAPIError(f"lead_id no válido: {lead_id!r}")
+        return self.get(str(lead_id), fields=self.LEAD_FIELDS)
+
+    # ------------------------------------------------------------------ Assets (no generan gasto)
+    MAX_IMAGE_BYTES = 30 * 1024 * 1024
+    IMAGE_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff"}
+
+    def upload_image(self, account_id: str, path: str | Path) -> str:
+        """Sube una imagen a la biblioteca de la cuenta (/adimages) y devuelve su image_hash."""
+        if not re.fullmatch(r"act_\d+", account_id):
+            raise MetaAPIError(f"account_id no válido: {account_id!r}")
+        p = Path(path)
+        if p.suffix.lower() not in self.IMAGE_EXT:
+            raise MetaAPIError(f"Formato de imagen no admitido: {p.name} (jpg, png, gif, bmp, tiff)")
+        if not p.is_file():
+            raise MetaAPIError(f"No existe la imagen: {p}")
+        data = p.read_bytes()
+        if len(data) > self.MAX_IMAGE_BYTES:
+            raise MetaAPIError(f"Imagen de {len(data) // 1048576} MB: el máximo de Meta es 30 MB")
+        res = self._request("POST", f"{account_id}/adimages",
+                            {"bytes": base64.b64encode(data).decode(), "name": p.name[:100]})
+        if res.get("dry_run"):
+            return f"DRYRUN_HASH_{hashlib.sha256(data).hexdigest()[:12]}"
+        images = res.get("images") or {}
+        first = next(iter(images.values()), {}) if isinstance(images, dict) else {}
+        h = str(first.get("hash") or "")
+        if not h:
+            raise MetaAPIError(f"Respuesta sin hash al subir {p.name}: {str(res)[:200]}")
+        self.created.append({"kind": "image", "id": h, "name": p.name})
+        return h
+
+    def upload_video(self, account_id: str, file_url: str, name: str = "") -> str:
+        """Sube un vídeo desde una URL pública https (/advideos con file_url) y devuelve su video_id."""
+        if not re.fullmatch(r"act_\d+", account_id):
+            raise MetaAPIError(f"account_id no válido: {account_id!r}")
+        u = urllib.parse.urlparse(str(file_url))
+        if u.scheme != "https" or not u.netloc or u.hostname in ("localhost", "127.0.0.1", "::1"):
+            raise MetaAPIError("file_url debe ser una URL pública https")
+        res = self._request("POST", f"{account_id}/advideos", {"file_url": file_url, "name": (name or "")[:100]})
+        vid = str(res.get("id") or "")
+        if not vid:
+            raise MetaAPIError(f"Respuesta sin id al subir el vídeo: {str(res)[:200]}")
+        if not res.get("dry_run"):
+            self.created.append({"kind": "video", "id": vid, "name": name})
+        return vid
+
+    def video_status(self, video_id: str) -> str:
+        """'ready' cuando Meta terminó de procesar el vídeo (antes no se puede usar en una creatividad)."""
+        st = self.get(str(video_id), fields="status").get("status") or {}
+        return str(st.get("video_status", "")) if isinstance(st, dict) else str(st)
+
+    # ------------------------------------------------------------------ Conversions API (calidad de leads)
+    def send_conversions(self, dataset_id: str, events: list[dict[str, Any]],
+                         test_event_code: str | None = None) -> dict[str, Any]:
+        """Envía eventos de servidor (CRM → Meta) a un dataset/píxel. No genera gasto, pero sí es una escritura:
+        en dry-run solo se registra. Máximo 1.000 eventos por llamada (se trocea)."""
+        if not re.fullmatch(r"\d+", str(dataset_id)):
+            raise MetaAPIError(f"dataset_id/píxel no válido: {dataset_id!r}")
+        if test_event_code is not None and not re.fullmatch(r"[A-Za-z0-9]{3,40}", str(test_event_code)):
+            raise MetaAPIError("test_event_code no válido")
+        out = {"events_received": 0, "batches": 0, "messages": [], "dry_run": self.dry_run}
+        for i in range(0, len(events), 1000):
+            params: dict[str, Any] = {"data": events[i:i + 1000]}
+            if test_event_code:
+                params["test_event_code"] = test_event_code
+            res = self._request("POST", f"{dataset_id}/events", params)
+            out["batches"] += 1
+            out["events_received"] += int(res.get("events_received", len(params["data"]) if res.get("dry_run") else 0))
+            out["messages"] += list(res.get("messages") or [])
+        return out
 
     # ------------------------------------------------------------------ Escritura (solo PAUSED)
     @staticmethod

@@ -12,7 +12,11 @@
   python3 scripts/metaads.py autopilot [--execute]           Ciclo diario: medir → pausar perdedores → iterar → proponer
   python3 scripts/metaads.py offer offer.json                Auditoría de oferta (Ecuación de Valor, Grand Slam, hooks)
   python3 scripts/metaads.py approvals [list|approve ID --by X|reject ID --by X|history]   Bandeja de aprobaciones
+  python3 scripts/metaads.py leads forms|fetch|capi         Leads: formularios, calidad por anuncio con el CRM, envío a CAPI
+  python3 scripts/metaads.py clients                         Clientes de la agencia (config/clients/*.json)
   python3 scripts/metaads.py sample                          Regenera data/sample/
+
+  Multicliente: añade --client NOMBRE a cualquier comando (cuenta, estado, datos e informes aislados).
 """
 from __future__ import annotations
 
@@ -254,14 +258,172 @@ def cmd_offer(argv: list[str]) -> int:
     return 0
 
 
+def _apply_client(argv: list[str]) -> list[str]:
+    """--client NOMBRE (en cualquier posición) → rutas aisladas de ese cliente para todo el comando."""
+    if "--client" not in argv and not any(a.startswith("--client=") for a in argv):
+        return argv
+    import os
+    out, name, i = [], None, 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--client" and i + 1 < len(argv):
+            name, i = argv[i + 1], i + 2
+            continue
+        if a.startswith("--client="):
+            name, i = a.split("=", 1)[1], i + 1
+            continue
+        out.append(a)
+        i += 1
+    from meta_ads import config as _cfg
+    env = _cfg.client_env(str(name))
+    if not Path(env["META_ADS_ACCOUNT"]).exists():
+        raise SystemExit(f"No existe config/clients/{name}.json (copia config/account.example.json). "
+                         f"Clientes: {', '.join(_cfg.list_clients()) or 'ninguno'}")
+    os.environ.update(env)
+    import importlib
+    importlib.reload(_cfg)
+    return out
+
+
+def _spend_by_ad(path: str | None, ev: str) -> dict[str, float]:
+    from meta_ads.reporting import read_rows
+    out: dict[str, float] = {}
+    for r in read_rows(path, ev) or []:
+        k = str(r.get("ad_id") or r.get("id") or "")
+        try:
+            out[k] = out.get(k, 0.0) + float(r.get("spend") or 0)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def cmd_leads(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads leads", description=(
+        "Leads de formularios instantáneos. forms: lista formularios de una página · fetch: descarga leads (PII "
+        "solo en data/leads/, fuera de git) y calcula calidad por anuncio con el CRM · capi: envía las etapas del "
+        "CRM (cualificado/cita/venta) a la Conversions API hasheadas; dry-run salvo --execute."))
+    ap.add_argument("action", choices=["forms", "fetch", "capi"])
+    ap.add_argument("--page", help="page_id (forms)")
+    ap.add_argument("--form", action="append", help="form_id (fetch; repetible). Por defecto account.lead_form_ids")
+    ap.add_argument("--days", type=int, default=30, help="fetch: leads de los últimos N días")
+    ap.add_argument("--leads", help="capi/fetch: archivo de leads ya descargado (data/leads/*.json)")
+    ap.add_argument("--statuses", help="Export del CRM por lead (lead_id/email/teléfono + estado)")
+    ap.add_argument("--spend", help="fetch: insights del periodo (JSON/CSV) para coste por lead cualificado")
+    ap.add_argument("--dataset", help="capi: id del dataset/píxel (por defecto account.pixel_id)")
+    ap.add_argument("--crm-name", default="CRM")
+    ap.add_argument("--test-code", help="capi: test_event_code de Events Manager (prueba sin afectar datos)")
+    ap.add_argument("--execute", action="store_true", help="capi: enviar de verdad (pide confirmación)")
+    a = ap.parse_args(argv)
+    import datetime as _dt
+    import time
+    from meta_ads import config
+    from meta_ads import leads as L
+    from meta_ads.api_client import MetaAdsClient, MetaAPIError
+    try:
+        acc = config.load_account()
+        if a.action == "forms":
+            page = a.page or acc.get("page_id")
+            if not page:
+                raise ValueError("Indica --page o page_id en la config de cuenta")
+            for f in MetaAdsClient(dry_run=False).leadgen_forms(str(page)):
+                print(f"{f.get('id')}\t{f.get('status')}\tleads={f.get('leads_count', '?')}\t{f.get('name')}")
+            return 0
+        if a.leads:
+            raw = config.load_json(a.leads, "archivo de leads")
+        else:
+            forms = a.form or [str(x) for x in acc.get("lead_form_ids") or []]
+            if not forms:
+                raise ValueError("Indica --form (o lead_form_ids en la config de cuenta)")
+            if not 1 <= a.days <= 90:
+                raise ValueError("--days debe estar entre 1 y 90 (Meta conserva los leads 90 días)")
+            client = MetaAdsClient(dry_run=False)
+            since = int(time.time()) - a.days * 86400
+            raw = [lead | {"form_id": lead.get("form_id") or f} for f in forms for lead in client.leads(f, since)]
+            config.LEADS_DIR.mkdir(parents=True, exist_ok=True)
+            out = config.LEADS_DIR / f"{_dt.date.today()}_leads.json"
+            out.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+            try:
+                out.chmod(0o600)                  # contiene datos personales
+            except OSError:
+                pass
+            print(f"Leads guardados (con datos personales, fuera de git): {out}")
+        leads = L.normalize_leads(raw if isinstance(raw, list) else [], str(acc.get("phone_country_code", "34")))
+        if a.statuses:
+            leads = L.merge_statuses(leads, L.load_lead_statuses(Path(a.statuses).read_text(encoding="utf-8-sig")))
+        if a.action == "fetch":
+            q = L.quality_by_ad(leads, _spend_by_ad(a.spend, acc.get("conversion_event") or "lead") if a.spend else None)
+            print(f"\n{len(leads)} leads · {sum(r['qualified'] for r in q)} cualificados · "
+                  f"{sum(r['sales'] for r in q)} ventas")
+            print(f"{'anuncio':28} {'leads':>6} {'basura':>7} {'cualif.':>7} {'ventas':>6} {'CPL':>8} {'€/cualif.':>10}")
+            for r in q[:40]:
+                print(f"{(r['ad_name'] or r['ad_id'])[:28]:28} {r['leads']:6} {r['junk_rate']:7.0%} "
+                      f"{r['qualified']:7} {r['sales']:6} {r['cpl'] if r['cpl'] is not None else '—':>8} "
+                      f"{r['cost_per_qualified'] if r['cost_per_qualified'] is not None else '—':>10}")
+            if a.statuses:
+                crm_out = config.LEADS_DIR / f"{_dt.date.today()}_crm_por_anuncio.json"
+                crm_out.parent.mkdir(parents=True, exist_ok=True)
+                crm_out.write_text(json.dumps(L.to_crm_rows(leads), ensure_ascii=False, indent=1), encoding="utf-8")
+                print(f"\nCalidad por anuncio (sin datos personales) para informes/autopiloto: --crm {crm_out}")
+            return 0
+        # capi
+        if not a.statuses:
+            raise ValueError("capi necesita --statuses (export del CRM con el estado de cada lead)")
+        dataset = a.dataset or acc.get("pixel_id")
+        if not dataset:
+            raise ValueError("Indica --dataset o pixel_id en la config de cuenta")
+        pack = L.build_capi_events(leads, a.crm_name, acc.get("capi_event_names"), acc.get("currency", "EUR"))
+        print(f"Eventos preparados: {pack['count']} {pack['by_event']} · omitidos: {pack['skipped']}")
+        if not pack["events"]:
+            return 0
+        client = MetaAdsClient(dry_run=not a.execute)
+        res = client.send_conversions(str(dataset), pack["events"], a.test_code)
+        print(("ENVIADO" if a.execute else "DRY-RUN (no se envió nada; añade --execute)") +
+              f": {res['events_received']} eventos en {res['batches']} lote(s) al dataset {dataset}" +
+              (f" · modo prueba {a.test_code}" if a.test_code else ""))
+        for m in res["messages"][:10]:
+            print("  Meta:", m)
+        return 0
+    except (ValueError, MetaAPIError, OSError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+
+
+def cmd_clients(_: list[str]) -> int:
+    from meta_ads import config
+    names = config.list_clients()
+    if not names:
+        print("Sin clientes. Crea config/clients/<nombre>.json (copia de config/account.example.json) y usa "
+              "--client <nombre> en cualquier comando.")
+        return 0
+    for n in names:
+        try:
+            acc = config.load_json(config.CLIENTS_DIR / f"{n}.json", "cliente")
+            probs = config.check_account(acc)
+        except ValueError as e:
+            acc, probs = {}, [str(e)]
+        ap = (acc.get("autopilot") or {}) if isinstance(acc, dict) else {}
+        print(f"{n:20} {acc.get('ad_account_id', '—'):22} {acc.get('currency', '—'):4} "
+              f"autopiloto={'ON' if ap.get('enabled') else 'off'}  {'OK' if not probs else 'ERROR: ' + '; '.join(probs)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        argv = _apply_client(argv)
+    except (SystemExit, ValueError) as e:
+        print(str(e), file=sys.stderr)
+        return 2
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(__doc__)
         return 0
     cmd, rest = argv[0], argv[1:]
     if cmd == "doctor":
         return cmd_doctor(rest)
+    if cmd == "clients":
+        return cmd_clients(rest)
+    if cmd == "leads":
+        return cmd_leads(rest)
     if cmd == "serve":
         return cmd_serve(rest)
     if cmd == "plan":

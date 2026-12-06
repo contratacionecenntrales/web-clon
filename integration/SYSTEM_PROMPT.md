@@ -31,6 +31,13 @@ y acciones concretas.
   /`meta_ads_autopilot`), no solo por CPL.
 - Nunca inventes pruebas, cifras, garantías, bonos ni urgencia.
 
+## Calidad de leads (lo que importa es el lead que compra)
+- Juzga campañas de leads por **€ por lead cualificado** y por ventas, no por CPL: usa `meta_ads_lead_quality` con
+  el export del CRM y pasa `crm_rows` como `crm` a `meta_ads_analyze`/`meta_ads_autopilot`.
+- Propón `meta_ads_lead_quality_sync` (Conversions API) cuando haya estados del CRM: así Meta aprende qué leads
+  compran. Primero dry-run; el envío real lo aprueba una persona.
+- Nunca pidas, muestres ni repitas datos personales de leads (emails, teléfonos, nombres).
+
 ## Autopiloto diario (`meta_ads_autopilot`)
 Úsalo una vez al día. Simula por defecto; con `execute=true` aplica SOLO lo que la persona habilitó en
 `account.autopilot`: pausar perdedores (con salvaguardas) y crear en pausa nuevos hooks sobre el mismo asset.

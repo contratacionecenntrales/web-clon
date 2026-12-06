@@ -78,6 +78,10 @@ Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que it
 | Dashboard + decisiones + métricas avanzadas desde JSON (MCP/API) o CSV de Ads Manager | `python3 scripts/metaads.py report --input … --compare … --daily … --breakdown …` |
 | Fallback de lectura por Marketing API | `python3 scripts/metaads.py fetch --account act_X --last 7 --compare --daily --with-status --breakdowns` |
 | Creación en PAUSED por Marketing API | `python3 scripts/metaads.py create specs/X.json` (dry-run) → `--execute` solo tras «OK, crea en pausa» |
+| Leads: formularios, calidad por anuncio con el CRM | `python3 scripts/metaads.py leads fetch --form ID --statuses crm.csv` (PII solo en `data/leads/`; nunca la muestres) |
+| Calidad de leads → Meta (Conversions API) | `python3 scripts/metaads.py leads capi …` (dry-run) → `--execute` solo con aprobación explícita |
+| Multicliente | `python3 scripts/metaads.py clients` · `--client NOMBRE` en cualquier comando (`docs/multicliente.md`) |
+| Assets | `image_path` (carpeta `assets/`) y `video_file_url` (https) en el spec: se suben al crear, antes de la campaña |
 | App web para el humano | `python3 scripts/metaads.py serve` (el humano crea con la frase `CREAR EN PAUSA`; tú no llames a `/api/create`) |
 
 ## 4. Fuentes de verdad
@@ -86,6 +90,7 @@ Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que it
 - Objetivos de la cuenta: `config/account.json` (copiar de `config/account.example.json`).
 - Definiciones y fórmulas de métricas: `docs/metricas.md`.
 - Plantillas: `templates/` (brief, matriz de testing, criterios de decisión, checklist pre-lanzamiento, spec JSON).
+- Leads y Conversions API: `docs/leads-capi.md`. Multicliente: `docs/multicliente.md`.
 - Conexión MCP: `docs/setup-meta-mcp.md`. Fallback Marketing API: `docs/fallback-marketing-api.md`. App: `docs/app-web.md`.
 
 ## 5. Uso del MCP de Meta

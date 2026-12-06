@@ -11,7 +11,7 @@ python3 scripts/metaads.py doctor                 # diagnóstico de instalación
 cp config/account.example.json config/account.json   # act_ID, píxel, evento, KPI, topes de presupuesto
 python3 scripts/metaads.py serve --open           # app web en http://127.0.0.1:8765
 python3 scripts/metaads.py demo                   # dashboard con datos ficticios
-python3 -m unittest discover -s tests             # 178 tests
+python3 -m unittest discover -s tests             # 195+ tests
 ```
 En Claude Code (con el MCP conectado, ver `docs/setup-meta-mcp.md`): `/crear-campana`, `/auditoria`, `/command-center`.
 
@@ -20,7 +20,9 @@ En Claude Code (con el MCP conectado, ver `docs/setup-meta-mcp.md`): `/crear-cam
 |---|---|
 | **Agentes** (`.claude/agents/`) | Estratega · Creativo/Copywriter · Analista · Auditor · Oferta y Leads (marcos de Hormozi) |
 | **Autopiloto diario** (`metaads autopilot`) | Mide, pausa perdedores, crea en pausa nuevos hooks sobre el asset ganador, propone escalados |
-| **Leads** | Formulario instantáneo, oferta Grand Slam, imán de leads, calidad de leads con el CRM (`--crm`) |
+| **Leads** | Formulario instantáneo, oferta Grand Slam, imán de leads; descarga de leads, € por lead cualificado con el CRM, envío de calidad a Conversions API y webhooks firmados (`metaads leads`) |
+| **Multicliente** | `--client NOMBRE`: cuenta, memoria, datos, leads e informes aislados por cliente (`metaads clients`) |
+| **Assets** | Subida de imágenes (`assets/`) y vídeos (https) al crear, con espera de procesado; informes asíncronos para periodos largos |
 | **Workflows** (`workflows/`, `.claude/commands/`) | A crear campaña en PAUSA · B auditoría · C command center · D autopiloto |
 | **App web** (`metaads serve`) | Panel con dashboard, planificador, validar y crear con confirmación, configuración |
 | **CLI** (`scripts/metaads.py`) | `doctor` `serve` `demo` `report` `fetch` `plan` `validate` `create` `sample` |
@@ -65,4 +67,7 @@ Ver **`INTEGRACION_JARVIS.md`**: herramientas listas para *tool use* (`integrati
 
 ## Documentación
 `docs/setup-meta-mcp.md` (conectar el MCP) · `docs/app-web.md` · `docs/arquitectura.md` ·
-`docs/fallback-marketing-api.md` · `docs/metricas.md`
+`docs/fallback-marketing-api.md` · `docs/metricas.md` · `docs/leads-capi.md` · `docs/multicliente.md`
+
+## Instalación como paquete (opcional)
+`pip install -e .` → comando `metaads` disponible en el entorno (sin dependencias externas).

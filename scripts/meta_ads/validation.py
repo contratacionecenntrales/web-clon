@@ -4,9 +4,14 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import os
 import re
+import urllib.parse
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
 
 OBJECTIVES = {"OUTCOME_SALES", "OUTCOME_LEADS", "OUTCOME_ENGAGEMENT", "OUTCOME_TRAFFIC",
               "OUTCOME_AWARENESS", "OUTCOME_APP_PROMOTION"}
@@ -74,6 +79,50 @@ def _lifetime_daily(obj: dict, r: "Report") -> float:
 
 def _texts(c: dict) -> list[tuple[str, str]]:
     return [(k, str(c.get(k, ""))) for k in ("hook", "primary_text", "headline", "description") if c.get(k)]
+
+
+ASSET_EXT = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff"}
+
+
+def assets_dir() -> Path:
+    """Única carpeta desde la que se suben imágenes locales (evita que un spec suba archivos arbitrarios del equipo)."""
+    return Path(os.environ.get("META_ADS_ASSETS_DIR") or ROOT / "assets").resolve()
+
+
+def resolve_asset_path(value: Any) -> Path | None:
+    """Ruta de image_path dentro de assets/ (relativa a esa carpeta o al repo); None si sale de ella."""
+    base = assets_dir()
+    raw = Path(str(value))
+    for cand in ([raw] if raw.is_absolute() else [base / raw, ROOT / raw]):
+        try:
+            p = cand.resolve()
+        except (OSError, RuntimeError):
+            continue
+        if p == base or base in p.parents:
+            return p
+    return None
+
+
+def has_asset(c: dict[str, Any]) -> bool:
+    return bool(c.get("image_hash") or c.get("image_url") or c.get("video_id") or c.get("image_path")
+                or c.get("video_file_url"))
+
+
+def asset_problems(c: dict[str, Any]) -> list[str]:
+    out = []
+    if c.get("image_path"):
+        p = resolve_asset_path(c["image_path"])
+        if p is None:
+            out.append(f"image_path fuera de la carpeta de assets ({assets_dir()}): no se sube")
+        elif p.suffix.lower() not in ASSET_EXT:
+            out.append(f"image_path con formato no admitido ({p.suffix or 'sin extensión'})")
+        elif not p.is_file():
+            out.append(f"image_path no existe: {p.name}")
+    if c.get("video_file_url"):
+        u = urllib.parse.urlparse(str(c["video_file_url"]))
+        if u.scheme != "https" or not u.netloc:
+            out.append("video_file_url debe ser una URL pública https")
+    return out
 
 
 def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -> Report:
@@ -239,8 +288,11 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
             r.warnings.append(f"Creative '{name}': primera línea > 125 caracteres (corte en 'Ver más')")
         if len(str(c.get("description", ""))) > 30:
             r.warnings.append(f"Creative '{name}': descripción > 30 caracteres")
-        if not (c.get("image_hash") or c.get("image_url") or c.get("video_id")):
-            r.warnings.append(f"Creative '{name}': sin asset (image_hash/image_url/video_id); requiere producción antes de crear el anuncio")
+        if not has_asset(c):
+            r.warnings.append(f"Creative '{name}': sin asset (image_hash/image_url/video_id/image_path/video_file_url); "
+                              "requiere producción antes de crear el anuncio")
+        for prob in asset_problems(c):
+            r.errors.append(f"Creative '{name}': {prob}")
         for field_name, text in _texts(c):
             for hit in scan(text):
                 msg = f"Creative '{name}' · {field_name}: «{hit['match']}» → {hit['why']}"
@@ -318,11 +370,12 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
     if camp.get("special_ad_categories") and not camp.get("special_ad_category_country"):
         r.warnings.append("Categoría especial declarada sin special_ad_category_country (Meta lo exige: p. ej. [\"ES\"])")
     if spec.get("page_id") in (None, "", "000000000000000"):
-        has_assets = any(c.get("image_hash") or c.get("image_url") or c.get("video_id") for c in creatives)
+        has_assets = any(has_asset(c) for c in creatives)
         (r.errors if has_assets else r.warnings).append(
             "page_id vacío o de ejemplo: obligatorio para crear las creatividades (Meta fallaría a mitad de creación)")
     for c in creatives:
-        if c.get("video_id") and not (c.get("image_hash") or c.get("image_url")):
+        if (c.get("video_id") or c.get("video_file_url")) and not (c.get("image_hash") or c.get("image_url")
+                                                                   or c.get("image_path")):
             r.errors.append(f"Creative '{c.get('name', c.get('key'))}': vídeo sin miniatura (image_hash o image_url): "
                             "Meta lo rechaza")
     for c in creatives:

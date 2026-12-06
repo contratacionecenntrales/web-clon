@@ -171,7 +171,8 @@ FILE_WRITE = re.compile(r"\bsed\s+-i|>>?|\btee\b|\bcp\b|\bmv\b|\brm\b|\btruncate
                         r"open\([^)]*['\"][wa]|write_text|\.unlink\(|\bpatch\b", re.I)
 META_WRITE_CODE = re.compile(r"MetaAdsClient|\b_request\s*\(|\.pause\s*\(|create_from_spec\s*\(|clone_ad_with_new_copy|"
                              r"\bcreate_(campaign|adset|ad|creative)\s*\(|dry_run\s*=\s*False|execute_actions\s*\(|"
-                             r"autopilot\.run\s*\(|decide_(proposal|approval)\s*\(", re.I)
+                             r"autopilot\.run\s*\(|decide_(proposal|approval)\s*\(|upload_(image|video|assets)\s*\(|"
+                             r"send_conversions\s*\(|/events\b.*\bdata=|capi_sync", re.I)
 GRAPH_HOST = re.compile(r"graph\.|facebook|book\.com|fb\.com", re.I)
 POSTISH = re.compile(r"(-X\s*POST|--data|\s-d\s|\s-F\s|--form|method\W{0,3}post|\bPOST\b|urlopen\s*\(|"
                      r"requests\.(post|put|patch)|http\.client|Request\s*\()", re.I)
@@ -184,8 +185,8 @@ def classify_bash(command: str) -> tuple[str, str]:
     if ALLOW_FLAG.search(flat) and re.search(r"\bexport\b|\benv\b|^\s*META_ALLOW|;\s*META_ALLOW|&&\s*META_ALLOW", flat, re.M):
         return "deny", "BLOQUEADO: solo el usuario puede habilitar la activación supervisada, no Claude."
     activates = re.search(r"\bACTIVE\b|\bENABLED\b", cmd) is not None
-    if re.search(r"(create_from_spec\.py|metaads\.py\s+(create|autopilot|approvals))\b", cmd) and \
-            re.search(r"--e\w*|\bapprove\b|\breject\b|\bpostpone\b", cmd):
+    if re.search(r"(create_from_spec\.py|metaads\.py\s+(--client[=\s]\S+\s+)?(create|autopilot|approvals|leads))\b",
+                 cmd) and re.search(r"--e\w*|\bapprove\b|\breject\b|\bpostpone\b", cmd):
         return "ask", "Ejecución REAL contra Meta o decisión de aprobación: confirma con el usuario."
     if re.search(r"(^|[\s/'\"=<])\.env(\.\w+)?\b", cmd):
         return "ask", "Acceso al archivo .env (contiene el token de Meta): solo con aprobación del usuario."

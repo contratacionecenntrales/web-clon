@@ -20,6 +20,11 @@ class FakeGraph:
         self.post_attempts = 0
         self.expired_version = False
         self.saw_token_in_url = False
+        self.async_runs: dict[str, dict] = {}
+        self.async_polls_needed = 2
+        self.read_posts: list[dict] = []
+        self.videos: dict[str, int] = {}
+        self.video_polls_needed = 1
         self._n = 0
         self._count = 0
         self.lock = threading.Lock()
@@ -53,6 +58,18 @@ class FakeGraph:
                          "actions": [{"action_type": "omni_purchase", "value": str(i)}],
                          "action_values": [{"action_type": "omni_purchase", "value": str(i * 60)}]})
         return rows
+
+    @staticmethod
+    def lead_rows() -> list[dict]:
+        def lead(i, email, phone, ad):
+            return {"id": f"80000000000000{i}", "created_time": "2026-12-01T10:00:00+0000", "form_id": "555",
+                    "ad_id": ad, "ad_name": f"AD_{ad}", "adset_id": "s0", "campaign_id": "c1", "is_organic": False,
+                    "platform": "fb",
+                    "field_data": [{"name": "email", "values": [email]}, {"name": "phone_number", "values": [phone]},
+                                   {"name": "full_name", "values": ["Persona Ficticia"]},
+                                   {"name": "¿Cuál es tu presupuesto?", "values": ["Más de 1.000 €"]}]}
+        return [lead(1, "Ana@Example.com ", "600 111 222", "a1"), lead(2, "luis@example.com", "+34 600-333-444", "a1"),
+                lead(3, "bad-email", "12", "a2")]
 
     def _handler(self):
         fake = self
@@ -115,6 +132,23 @@ class FakeGraph:
                         from urllib.parse import urlencode
                         res["paging"] = {"next": f"{fake.url}{u.path}?{urlencode(nq)}"}
                     return self._json(200, res)
+                if len(parts) == 2 and parts[1] == "leadgen_forms":
+                    return self._json(200, {"data": [{"id": "555", "name": "Form A", "status": "ACTIVE",
+                                                      "leads_count": 3}]})
+                if len(parts) == 2 and parts[1] == "leads":
+                    return self._json(200, {"data": fake.lead_rows()})
+                if len(parts) == 1 and parts[0] in fake.async_runs:
+                    run = fake.async_runs[parts[0]]
+                    run["polls"] += 1
+                    done = run["polls"] > fake.async_polls_needed
+                    return self._json(200, {"id": parts[0], "async_status": "Job Completed" if done else "Job Running",
+                                            "async_percent_completion": 100 if done else 40})
+                if len(parts) == 2 and parts[0] in fake.async_runs and parts[1] == "insights":
+                    return self._json(200, {"data": fake.insight_rows("ad", False, fake.async_runs[parts[0]]["since"])})
+                if len(parts) == 1 and parts[0] in fake.videos:
+                    fake.videos[parts[0]] += 1
+                    ready = fake.videos[parts[0]] > fake.video_polls_needed
+                    return self._json(200, {"id": parts[0], "status": {"video_status": "ready" if ready else "processing"}})
                 if len(parts) == 2 and parts[1] in ("ads", "adsets", "campaigns"):
                     return self._json(200, {"data": [{"id": f"a{i}", "effective_status": "ACTIVE"} for i in range(5)]})
                 if len(parts) == 1 and parts[0] not in fake.objects and parts[0].startswith("a") \
@@ -155,7 +189,22 @@ class FakeGraph:
                                                       "code": 100, "error_subcode": 1885183,
                                                       "error_user_msg": "El ad set no es válido"}})
                 params = {k: v for k, v in q.items() if k != "access_token"}
+                parts = u.path.strip("/").split("/")[1:]
+                if len(parts) == 2 and parts[1] == "insights":          # informe asíncrono (lectura)
+                    rid = f"9{n:05d}"
+                    fake.async_runs[rid] = {"polls": 0, "since": json.loads(params.get("time_range", "{}")).get("since", "")}
+                    fake.read_posts.append({"path": u.path, "params": params})
+                    return self._json(200, {"report_run_id": rid})
                 fake.posts.append({"path": u.path, "params": params})
+                if len(parts) == 2 and parts[1] == "adimages":
+                    return self._json(200, {"images": {params.get("name", "x"): {"hash": f"hash{n}"}}})
+                if len(parts) == 2 and parts[1] == "advideos":
+                    vid = f"7{n:05d}"
+                    fake.videos[vid] = 0
+                    return self._json(200, {"id": vid})
+                if len(parts) == 2 and parts[1] == "events":
+                    return self._json(200, {"events_received": len(json.loads(params.get("data", "[]"))),
+                                            "messages": [], "fbtrace_id": "x"})
                 oid = f"{1000 + n}"
                 fake.objects[oid] = params
                 return self._json(200, {"id": oid})

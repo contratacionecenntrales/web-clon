@@ -1,7 +1,7 @@
 # Integración en Jarvis — Agencia de Meta Ads con Claude
 
 > **Para el agente que construye la plataforma.** Este paquete es una agencia de performance de Meta Ads completa
-> y probada (178 tests). Aquí tienes cómo incrustarla. Léelo entero antes de integrar: la sección
+> y probada (195+ tests). Aquí tienes cómo incrustarla. Léelo entero antes de integrar: la sección
 > **Contrato de seguridad** es obligatoria.
 
 ## 1. Qué es
@@ -34,7 +34,7 @@ scripts/metaads.py           ← CLI (doctor, serve, demo, report, fetch, plan, 
 .claude/                     ← agentes, comandos y hook para usarlo dentro de Claude Code
 config/                      ← decision_rules.json (umbrales y benchmarks) · account.example.json · env.example
 templates/ docs/ workflows/  ← plantillas de agencia, documentación y procedimientos
-tests/                       ← 178 tests (incluye servidor simulado de la Graph API)
+tests/                       ← 195+ tests (incluye servidor simulado de la Graph API)
 data/sample/                 ← datos FICTICIOS para demo
 ```
 
@@ -70,6 +70,8 @@ Herramientas:
 | `meta_ads_analyze` | Datos reales (filas MCP/API o CSV) → decisiones + alertas + métricas avanzadas + dashboard HTML | No |
 | `meta_ads_fetch_and_analyze` | Descarga por Marketing API (token) y analiza | No |
 | `meta_ads_create_paused` | Dry-run; con `execute=true` → `approval_callback` → crea todo en PAUSED y verifica | Solo con aprobación |
+| `meta_ads_lead_quality` | Leads + CRM → % basura, cualificados, ventas, € por lead cualificado por anuncio (sin PII) | No |
+| `meta_ads_lead_quality_sync` | Etapas del CRM → Conversions API (hasheado; dry-run; `execute=true` → `approval_callback`) | Solo con aprobación (no es gasto) |
 | `meta_ads_autopilot` | Ciclo diario: medir → pausar perdedores → crear hooks nuevos EN PAUSA → proponer escalados | Solo lo que permita `account.autopilot` (pausas y creaciones en pausa) |
 
 **Programar el autopiloto en Jarvis:** una llamada diaria a `meta_ads_autopilot` con `execute=true` (o `metaads
@@ -111,6 +113,14 @@ Abre el repo con Claude Code: `CLAUDE.md`, los 4 subagentes (`.claude/agents/`),
 - El token de Meta va por cabecera y solo a `https://graph.facebook.com` (`META_GRAPH_URL` no puede redirigirlo).
 - El autopiloto filtra cada copy por políticas antes de crearlo.
 
+### Fase 3 (leads, assets, multicliente)
+- **Webhooks de leads**: `agencia.handle_leadgen_webhook(body, cabecera X-Hub-Signature-256, app_secret)` en tu
+  endpoint público https → verifica la firma, descarga los leads y te los devuelve CON datos personales para tu CRM.
+  No pases esos datos al modelo. Detalle: `docs/leads-capi.md`.
+- **Multicliente**: una instancia de `MetaAdsTools` por cliente con su `account`, `state_dir` y `reports_dir`.
+- **Assets**: en el spec, `image_path` (dentro de `assets/` o `META_ADS_ASSETS_DIR`) y `video_file_url` (https);
+  se suben dentro de `meta_ads_create_paused` tras la aprobación y antes de crear la campaña.
+
 ## 5. Configuración
 - `config/account.json` (o el dict `account` del adaptador): `ad_account_id`, `currency`, `conversion_event`,
   `gross_margin` (habilita POAS), `kpi.type` + `target_cpa`/`target_roas`, `budget.max_daily_account` /
@@ -121,7 +131,7 @@ Abre el repo con Claude Code: `CLAUDE.md`, los 4 subagentes (`.claude/agents/`),
 
 ## 6. Verificar la integración
 ```bash
-python3 -m unittest discover -s tests          # 178 tests, deben pasar
+python3 -m unittest discover -s tests          # 195+ tests, deben pasar
 python3 scripts/metaads.py doctor              # estado del entorno
 python3 scripts/metaads.py demo                # dashboard con datos ficticios
 python3 -c "from integration.jarvis_adapter import MetaAdsTools; import json; \

@@ -33,6 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--breakdowns", action="store_true", help="Desgloses plataforma/ubicación y edad/sexo (nivel cuenta)")
     ap.add_argument("--with-status", action="store_true", help="Añade effective_status a cada fila")
     ap.add_argument("--out", default=str(RAW_DIR))
+    ap.add_argument("--mode", default="auto", choices=["auto", "sync", "async"],
+                    help="Informe síncrono, asíncrono (periodos largos/muchos anuncios) o automático")
     args = ap.parse_args(argv)
 
     try:
@@ -45,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("--account es obligatorio (o usa --list-accounts)")
         since, until = resolve_period(args.last, args.since, args.until)
         paths = fetch(client, args.account, since, until, args.level, args.compare, args.daily,
-                      args.with_status, Path(args.out), breakdowns=args.breakdowns)
+                      args.with_status, Path(args.out), breakdowns=args.breakdowns, mode=args.mode)
     except (ValueError, MetaAPIError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2

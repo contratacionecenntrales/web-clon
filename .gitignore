@@ -12,3 +12,12 @@ __pycache__/
 dist/
 data/state/
 specs/spec_*.json
+# Fase 3: datos personales de leads, clientes de la agencia y assets locales
+data/leads/
+data/clients/
+config/clients/*.json
+!config/clients/ejemplo.example.json
+reports/*/
+assets/*
+!assets/README.md
+*.egg-info/

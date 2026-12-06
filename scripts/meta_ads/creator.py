@@ -1,11 +1,13 @@
 """Creación de una campaña completa EN PAUSA desde un campaign spec (usado por la CLI y la app web)."""
 from __future__ import annotations
 
+import copy
 import datetime as dt
+import time
 from typing import Any
 
 from .api_client import MetaAdsClient, MetaAPIError
-from .validation import validate_spec
+from .validation import asset_problems, resolve_asset_path, validate_spec
 
 # Monedas sin decimales en Meta (offset 1). Resto: offset 100. Verifica en la doc de Meta si usas otra.
 ZERO_DECIMAL = {"CLP", "COP", "CRC", "HUF", "ISK", "IDR", "JPY", "KRW", "PYG", "TWD", "VND"}
@@ -83,7 +85,44 @@ def build_adset_payload(spec: dict, a: dict, campaign_id: str) -> dict:
     return p
 
 
-def create_from_spec(spec: dict, account: dict | None, client: MetaAdsClient, verify: bool = True) -> dict[str, Any]:
+def upload_assets(client: MetaAdsClient, account_id: str, creatives: list[dict[str, Any]],
+                  video_wait: float = 600, poll: float = 10, sleep=time.sleep) -> list[dict[str, str]]:
+    """Sube image_path (carpeta assets/) y video_file_url (https) → image_hash / video_id en cada creatividad.
+
+    Subir a la biblioteca de la cuenta no genera gasto. Los vídeos se esperan hasta estar «ready» (Meta no
+    permite crear la creatividad antes). En dry-run solo se registra la petición y se usan identificadores
+    simulados. Imágenes repetidas se suben una sola vez.
+    """
+    done: list[dict[str, str]] = []
+    cache: dict[str, str] = {}
+    for c in creatives:
+        probs = asset_problems(c)
+        if probs:
+            raise MetaAPIError(f"Creatividad '{c.get('key')}': " + "; ".join(probs))
+        if c.get("image_path") and not c.get("image_hash"):
+            p = resolve_asset_path(c["image_path"])
+            key = str(p)
+            if key not in cache:
+                cache[key] = client.upload_image(account_id, p)
+                done.append({"creative": str(c.get("key")), "kind": "image", "file": p.name, "image_hash": cache[key]})
+            c["image_hash"] = cache[key]
+        if c.get("video_file_url") and not c.get("video_id"):
+            vid = client.upload_video(account_id, c["video_file_url"], str(c.get("name", c.get("key", ""))))
+            c["video_id"] = vid
+            done.append({"creative": str(c.get("key")), "kind": "video", "video_id": vid})
+            if not client.dry_run:
+                waited = 0.0
+                while (st := client.video_status(vid)) != "ready":
+                    if st == "error" or waited >= video_wait:
+                        raise MetaAPIError(f"Vídeo {vid} no procesado por Meta (estado {st or 'desconocido'}); "
+                                           "crea la campaña cuando esté listo")
+                    sleep(poll)
+                    waited += poll
+    return done
+
+
+def create_from_spec(spec: dict, account: dict | None, client: MetaAdsClient, verify: bool = True,
+                     video_wait: float = 600) -> dict[str, Any]:
     """Valida y crea campaña → ad sets → creatividades → anuncios, todo PAUSED.
 
     Nunca lanza por errores de Meta a mitad: devuelve un resumen con lo creado y el error, para que el humano
@@ -103,7 +142,10 @@ def create_from_spec(spec: dict, account: dict | None, client: MetaAdsClient, ve
         return summary
 
     act = spec["account_id"]
+    spec = copy.deepcopy(spec)            # la subida de assets completa image_hash/video_id sin tocar el original
     try:
+        # Assets primero: si una subida falla no queda ninguna campaña a medias en la cuenta.
+        summary["uploaded_assets"] = upload_assets(client, act, spec["creatives"], video_wait=video_wait)
         summary["campaign_id"] = client.create_campaign(act, build_campaign_payload(spec))["id"]
         for a in spec["adsets"]:
             summary["adset_ids"][a["key"]] = client.create_adset(
