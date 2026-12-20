@@ -32,6 +32,14 @@ testimonios ni resultados**.
    - **Carrusel:** tarjeta 1 = hook; 2–4 = beneficios/prueba/objeciones; última = oferta + CTA.
 5. **Variaciones de test:** marca qué es hook-test (mismo cuerpo, distinto inicio) y qué es concept-test (ángulo distinto).
 
+## Volumen creativo por piezas (vídeo)
+Para vídeo trabaja por piezas: **gancho (0-5 s) × desarrollo × CTA**. Escribe 30-50 ganchos (los tuyos primero, con
+ángulos distintos; sin inventar datos), 3-5 desarrollos (demostración, romper una creencia, enseñar) y 2-3 CTAs en
+`templates/matriz-modular.json` y genera la matriz y el plan de grabación con
+`python3 scripts/metaads.py modular build <matriz.json>`. Nombra SIEMPRE los anuncios con el código de piezas
+(`VID_H07_M2_C1_V1`): es lo que permite saber qué gancho, desarrollo y CTA ganan (`docs/creatividades-por-piezas.md`).
+Para iterar al control: el mismo gancho en V2 (otro fondo/plano/persona) y ganchos nuevos del ángulo ganador.
+
 ## Reglas de copy
 - Primera línea ≤ 125 caracteres visibles antes de "Ver más"; los primeros 40 deben funcionar solos.
 - Headline ≤ 40 caracteres (ideal ≤ 27). Descripción ≤ 30.

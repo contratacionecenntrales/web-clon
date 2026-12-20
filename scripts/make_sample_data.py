@@ -138,6 +138,34 @@ ECOM_ACCOUNT = {
 }
 
 
+def make_modular(rnd: random.Random, since: dt.date, until: dt.date) -> list[dict]:
+    """Prueba por piezas FICTICIA: fase 1 (20 ganchos × M1 × C1) + fase 2 (4 mejores ganchos × 3 desarrollos)."""
+    hook_rate = {3: 0.42, 9: 0.39, 14: 0.36, 17: 0.37, 5: 0.14, 11: 0.15}
+    body_ctr = {1: 0.011, 2: 0.017, 3: 0.010}
+    rows = []
+
+    def row(code: str, impr: int, hr: float, ctr: float, cvr: float) -> dict:
+        v3 = int(impr * hr * rnd.uniform(0.95, 1.05))
+        clicks = int(impr * ctr * rnd.uniform(0.9, 1.1))
+        conv = int(clicks * cvr * rnd.uniform(0.8, 1.2))
+        spend = impr * rnd.uniform(7.5, 9.5) / 1000
+        return {"ad_id": f"m{len(rows)}", "ad_name": f"VID_{code}", "adset_id": "s_mod",
+                "adset_name": "TEST_ES_BROAD_FPIEZAS", "campaign_id": "c_mod", "campaign_name": "SALES_TEST_ES_DEMO_F1",
+                "spend": f"{spend:.2f}", "impressions": str(impr), "reach": str(int(impr / 1.15)),
+                "inline_link_clicks": str(clicks),
+                "actions": [{"action_type": "omni_purchase", "value": str(conv)},
+                            {"action_type": "video_view", "value": str(v3)}],
+                "video_thruplay_watched_actions": [{"action_type": "video_view", "value": str(int(v3 * 0.31))}],
+                "action_values": [{"action_type": "omni_purchase", "value": f"{conv * 61:.2f}"}],
+                "date_start": since.isoformat(), "date_stop": until.isoformat()}
+    for h in range(1, 21):
+        rows.append(row(f"H{h:02d}_M1_C1_V1", rnd.randint(2200, 3200), hook_rate.get(h, 0.26), 0.012, 0.035))
+    for h in (3, 9, 14, 17):
+        for b in (2, 3):
+            rows.append(row(f"H{h:02d}_M{b}_C1_V1", rnd.randint(4500, 6500), hook_rate[h], body_ctr[b], 0.035))
+    return rows
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     cur_since = UNTIL - dt.timedelta(days=DAYS - 1)
@@ -193,6 +221,7 @@ def main() -> None:
                  "conversion_event": "purchase", "gross_margin": 0.6,
                  "kpi": {"type": "CPA", "target_cpa": 22.0, "target_roas": 2.8, "breakeven_roas": 1.7},
                  "budget": {"max_daily_account": 400, "max_daily_per_adset": 150}, "decision_rules_overrides": {}}}
+    files["insights_modular.json"] = make_modular(random.Random(4500), cur_since, UNTIL)
     for name, data in files.items():
         (OUT / name).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     (OUT / "orders_sample.csv").write_text(make_orders(random.Random(20261128)), encoding="utf-8")

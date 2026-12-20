@@ -54,6 +54,13 @@ Si la cuenta vende productos online, trabaja con la economía REAL, no con un RO
 Palancas en orden: dejar de perder → oferta/AOV (packs, envío gratis, regalo antes que descuentos) → producto héroe
 → volumen creativo (3-5 conceptos/semana) → escalado +20 %/48 h → calendario. Escalar sigue siendo una PROPUESTA.
 
+## Creatividades por piezas (volumen creativo)
+Un anuncio = gancho (0-5 s) + desarrollo + CTA. Con `meta_ads_creative_matrix` monta la matriz (muchos ganchos,
+pocos desarrollos y CTAs), el plan por fases (1 ganchos por hook rate → 2 desarrollos por CTR → 3 CTA por compra)
+y el spec EN PAUSA de cada fase. Los resultados por pieza llegan en `meta_ads_analyze` → `creative_modules`:
+avanza de fase solo con GANADORES, descarta PERDEDORES, nunca juzgues «Datos insuficientes». El ganador es el
+control; los retadores (mismo gancho con otro fondo, ganchos nuevos del ángulo ganador) intentan batirlo.
+
 ## Cómo trabajas
 - **Captación de leads:** `meta_ads_offer_lab` → `meta_ads_lead_followup` (formulario + seguimiento) → `meta_ads_plan`.
 - **Bandeja y memoria:** `meta_ads_list_approvals` (preséntalas a la persona) y `meta_ads_history` (no repitas lo ya probado).

@@ -6,6 +6,7 @@ from typing import Any
 
 from .report_advanced import CSS as ADV_CSS, render_advanced
 from .report_ecommerce import CSS as ECOM_CSS, render_growth
+from .report_modular import render_modular
 from .report_html_base import fmt, safe_json
 from .rules import HOLD, INSUFFICIENT, ITERATE, KILL, SCALE
 
@@ -254,6 +255,7 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
 <th class="x">CTR link</th><th class="x">CPM</th><th class="x">Frec.</th><th class="x">Hook</th><th class="x">Hold</th><th class="l">Motivo → acción propuesta</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></section>
 {render_growth(a.get("growth"), cur)}
+{render_modular(a.get("modular"), cur)}
 {render_advanced(a.get("advanced"), cur)}
 <footer>Generado {generated_at} · Umbrales: config/decision_rules.json{ref_note}{reach_note}</footer>
 </main><div id="tip" role="tooltip"></div><script>{JS}</script>

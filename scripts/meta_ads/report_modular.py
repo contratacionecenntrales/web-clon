@@ -1,0 +1,46 @@
+"""Render HTML del bloque «Creatividades por piezas» (gancho × desarrollo × CTA) del Command Center."""
+from __future__ import annotations
+
+from typing import Any
+
+from .report_advanced import _e, _tag
+from .report_html_base import fmt
+
+VERDICT_TAG = {"GANADOR": ("good", "▲"), "PERDEDOR": ("bad", "▼"), "No concluyente": ("neutral", ""),
+               "Datos insuficientes": ("neutral", "…"), "Sin comparación": ("neutral", "")}
+DIM_TITLE = {"hook": ("Ganchos (0-5 s)", "¿Paran el scroll?"), "body": ("Desarrollos", "¿Convencen y llevan al clic?"),
+             "cta": ("CTA", "¿Cierran la venta?")}
+
+
+def _dim(key: str, d: dict[str, Any], cur: str) -> str:
+    title, q = DIM_TITLE[key]
+    rows = "".join(
+        f'<tr><td class="l"><b>{_e(r["id"])}</b></td>'
+        f'<td>{_tag(VERDICT_TAG[r["verdict"]][0], r["verdict"], VERDICT_TAG[r["verdict"]][1])}</td>'
+        f'<td>{fmt(r["rate_pct"], "pct") if r["rate_pct"] is not None else "—"}</td>'
+        f'<td>{fmt(r["ci_low_pct"], "pct") if r["ci_low_pct"] is not None else "—"}</td>'
+        f'<td>{fmt(r["impressions"], "int")}</td><td>{fmt(r["spend"], "money", cur)}</td>'
+        f'<td>{fmt(r["cpa"], "money", cur) if r["cpa"] else "—"}</td></tr>' for r in d["rows"][:15])
+    more = f'<p class="note">+{len(d["rows"]) - 15} más en el JSON del informe.</p>' if len(d["rows"]) > 15 else ""
+    top = (f'<p class="note">Mejores (por límite inferior de confianza): <b>{_e(", ".join(d["top"]))}</b></p>'
+           if d["top"] else "")
+    wide = " wide" if key == "hook" else ""
+    return (f'<div class="panel{wide}"><h3>{_e(title)}</h3><p class="sub">{_e(q)} Métrica: {_e(d["metric"])} · '
+            f'{d["insufficient"]} sin muestra mínima</p>{top}<div class="scroll"><table class="mini"><thead><tr>'
+            '<th class="l">Pieza</th><th>Veredicto</th><th>Tasa</th><th>Mínimo probable</th><th>Impr.</th>'
+            f'<th>Gasto</th><th>CPA</th></tr></thead><tbody>{rows}</tbody></table></div>{more}</div>')
+
+
+def render_modular(md: dict[str, Any] | None, cur: str) -> str:
+    if not md:
+        return ""
+    steps = "".join(f"<li>{_e(s)}</li>" for s in md["next_steps"])
+    ctrl = md.get("control")
+    ctrl_html = (f'<p class="note">Control actual: <b>{_e(ctrl["name"])}</b> · CPA {fmt(ctrl["cpa"], "money", cur)} · '
+                 f'{fmt(ctrl["conversions"], "int")} conversiones</p>' if ctrl else "")
+    head = (f'<div class="panel wide"><h3>Siguiente paso</h3><p class="sub">{md["ads"]} anuncios con código de piezas · '
+            f'significancia {md["level"] * 100:.0f} % con corrección {_e(md["correction"])}. Crear fases = EN PAUSA; '
+            f'activar o subir gasto lo aprueba una persona.</p>{ctrl_html}<ol class="levers">{steps}</ol></div>')
+    dims = "".join(_dim(k, md["dimensions"][k], cur) for k in ("hook", "body", "cta"))
+    return (f'<section id="modular"><h2>Creatividades por piezas · gancho × desarrollo × CTA</h2>'
+            f'<div class="adv-grid">{head}{dims}</div></section>')

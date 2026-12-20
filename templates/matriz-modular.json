@@ -1,0 +1,36 @@
+{
+  "_doc": "Matriz de la fábrica de creatividades por piezas: metaads modular build templates/matriz-modular.json. Ganchos = primeros 5 s (escribe los tuyos en «hooks»: el sistema añade los que salen de la ficha sin inventar datos), desarrollos = explicación/demostración, CTAs = cierre. Todo lo que se crea nace en PAUSED.",
+  "business_type": "sales",
+  "target_hooks": 50,
+  "hooks": [
+    "Llevo 8 horas sentado y la espalda ni se entera",
+    {"text": "El truco de oficina que nadie te enseña", "angle": "EDUCACION"}
+  ],
+  "body_types": ["DEMOSTRACION", "ROMPER_CREENCIA", "EDUCACION"],
+  "bodies": [],
+  "ctas": [],
+  "product": {
+    "name": "Soporte lumbar Pro",
+    "benefit": "trabajar sentado con la espalda recta y sin cambiar de silla",
+    "audience": "quien pasa horas frente al ordenador",
+    "differentiator": "espuma viscoelástica que se adapta a cualquier silla en 10 segundos",
+    "price": 49.9,
+    "offer": "Envío gratis desde 50 €",
+    "guarantee": "30 días de prueba",
+    "proof": {"rating": 4.8, "reviews": 1240},
+    "gift": true
+  },
+  "settings": {
+    "account_id": "act_0000000000",
+    "page_id": "000000000000000",
+    "pixel_id": "000000000000000",
+    "country": "ES",
+    "currency": "EUR",
+    "link": "https://ejemplo.com/products/soporte-lumbar-pro",
+    "target_cpa": 16.8,
+    "cpm": null,
+    "ctr_pct": null,
+    "top_hooks": 5,
+    "top_combos": 2
+  }
+}

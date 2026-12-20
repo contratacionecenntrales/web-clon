@@ -1,0 +1,1010 @@
+[
+ {
+  "ad_id": "m0",
+  "ad_name": "VID_H01_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "23.21",
+  "impressions": "2732",
+  "reach": "2375",
+  "inline_link_clicks": "35",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "710"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "220"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m1",
+  "ad_name": "VID_H02_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "21.67",
+  "impressions": "2565",
+  "reach": "2230",
+  "inline_link_clicks": "32",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "654"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "202"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m2",
+  "ad_name": "VID_H03_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "24.30",
+  "impressions": "3034",
+  "reach": "2638",
+  "inline_link_clicks": "34",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "1300"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "403"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m3",
+  "ad_name": "VID_H04_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "27.41",
+  "impressions": "2908",
+  "reach": "2528",
+  "inline_link_clicks": "31",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "744"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "230"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m4",
+  "ad_name": "VID_H05_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "18.37",
+  "impressions": "2227",
+  "reach": "1936",
+  "inline_link_clicks": "28",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0"
+   },
+   {
+    "action_type": "video_view",
+    "value": "308"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "95"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m5",
+  "ad_name": "VID_H06_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "28.08",
+  "impressions": "3125",
+  "reach": "2717",
+  "inline_link_clicks": "40",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "778"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "241"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m6",
+  "ad_name": "VID_H07_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "19.98",
+  "impressions": "2553",
+  "reach": "2220",
+  "inline_link_clicks": "32",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0"
+   },
+   {
+    "action_type": "video_view",
+    "value": "653"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "202"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m7",
+  "ad_name": "VID_H08_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "21.97",
+  "impressions": "2723",
+  "reach": "2367",
+  "inline_link_clicks": "31",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0"
+   },
+   {
+    "action_type": "video_view",
+    "value": "723"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "224"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m8",
+  "ad_name": "VID_H09_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "19.97",
+  "impressions": "2497",
+  "reach": "2171",
+  "inline_link_clicks": "27",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0"
+   },
+   {
+    "action_type": "video_view",
+    "value": "987"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "305"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m9",
+  "ad_name": "VID_H10_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "25.75",
+  "impressions": "2961",
+  "reach": "2574",
+  "inline_link_clicks": "37",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "772"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "239"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m10",
+  "ad_name": "VID_H11_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "24.99",
+  "impressions": "3198",
+  "reach": "2780",
+  "inline_link_clicks": "40",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "499"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "154"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m11",
+  "ad_name": "VID_H12_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "23.04",
+  "impressions": "2922",
+  "reach": "2540",
+  "inline_link_clicks": "31",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "780"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "241"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m12",
+  "ad_name": "VID_H13_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "22.51",
+  "impressions": "2541",
+  "reach": "2209",
+  "inline_link_clicks": "28",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "668"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "207"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m13",
+  "ad_name": "VID_H14_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "26.04",
+  "impressions": "2932",
+  "reach": "2549",
+  "inline_link_clicks": "34",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "1018"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "315"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m14",
+  "ad_name": "VID_H15_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "23.63",
+  "impressions": "2766",
+  "reach": "2405",
+  "inline_link_clicks": "36",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "684"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "212"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m15",
+  "ad_name": "VID_H16_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "22.18",
+  "impressions": "2700",
+  "reach": "2347",
+  "inline_link_clicks": "31",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0"
+   },
+   {
+    "action_type": "video_view",
+    "value": "672"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "208"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m16",
+  "ad_name": "VID_H17_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "19.54",
+  "impressions": "2517",
+  "reach": "2188",
+  "inline_link_clicks": "31",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "898"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "278"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m17",
+  "ad_name": "VID_H18_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "20.98",
+  "impressions": "2233",
+  "reach": "1941",
+  "inline_link_clicks": "26",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0"
+   },
+   {
+    "action_type": "video_view",
+    "value": "561"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "173"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "0.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m18",
+  "ad_name": "VID_H19_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "27.48",
+  "impressions": "2974",
+  "reach": "2586",
+  "inline_link_clicks": "33",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "793"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "245"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m19",
+  "ad_name": "VID_H20_M1_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "20.41",
+  "impressions": "2376",
+  "reach": "2066",
+  "inline_link_clicks": "30",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "618"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "191"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m20",
+  "ad_name": "VID_H03_M2_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "58.07",
+  "impressions": "6405",
+  "reach": "5569",
+  "inline_link_clicks": "106",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "3"
+   },
+   {
+    "action_type": "video_view",
+    "value": "2570"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "796"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "183.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m21",
+  "ad_name": "VID_H03_M3_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "38.50",
+  "impressions": "4724",
+  "reach": "4107",
+  "inline_link_clicks": "51",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "2"
+   },
+   {
+    "action_type": "video_view",
+    "value": "2055"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "637"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "122.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m22",
+  "ad_name": "VID_H09_M2_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "54.83",
+  "impressions": "6027",
+  "reach": "5240",
+  "inline_link_clicks": "103",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "3"
+   },
+   {
+    "action_type": "video_view",
+    "value": "2286"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "708"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "183.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m23",
+  "ad_name": "VID_H09_M3_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "41.48",
+  "impressions": "5092",
+  "reach": "4427",
+  "inline_link_clicks": "45",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "2011"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "623"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m24",
+  "ad_name": "VID_H14_M2_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "41.98",
+  "impressions": "5558",
+  "reach": "4833",
+  "inline_link_clicks": "89",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "2"
+   },
+   {
+    "action_type": "video_view",
+    "value": "1954"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "605"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "122.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m25",
+  "ad_name": "VID_H14_M3_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "35.97",
+  "impressions": "4636",
+  "reach": "4031",
+  "inline_link_clicks": "44",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "1728"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "535"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m26",
+  "ad_name": "VID_H17_M2_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "40.00",
+  "impressions": "5044",
+  "reach": "4386",
+  "inline_link_clicks": "81",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "2"
+   },
+   {
+    "action_type": "video_view",
+    "value": "1900"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "589"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "122.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ },
+ {
+  "ad_id": "m27",
+  "ad_name": "VID_H17_M3_C1_V1",
+  "adset_id": "s_mod",
+  "adset_name": "TEST_ES_BROAD_FPIEZAS",
+  "campaign_id": "c_mod",
+  "campaign_name": "SALES_TEST_ES_DEMO_F1",
+  "spend": "40.46",
+  "impressions": "5097",
+  "reach": "4432",
+  "inline_link_clicks": "53",
+  "actions": [
+   {
+    "action_type": "omni_purchase",
+    "value": "1"
+   },
+   {
+    "action_type": "video_view",
+    "value": "1864"
+   }
+  ],
+  "video_thruplay_watched_actions": [
+   {
+    "action_type": "video_view",
+    "value": "577"
+   }
+  ],
+  "action_values": [
+   {
+    "action_type": "omni_purchase",
+    "value": "61.00"
+   }
+  ],
+  "date_start": "2026-11-22",
+  "date_stop": "2026-11-28"
+ }
+]

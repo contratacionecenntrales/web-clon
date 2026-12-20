@@ -37,6 +37,8 @@ def main(argv: list[str] | None = None) -> int:
                                      "beneficio real tras publicidad y productos")
     ap.add_argument("--demo", action="store_true", help="Usa los datos ficticios de data/sample/")
     ap.add_argument("--ecommerce", action="store_true", help="Con --demo: tienda ficticia con pedidos y economía real")
+    ap.add_argument("--modular", action="store_true", help="Con --demo: prueba ficticia de creatividades por piezas "
+                                                           "(gancho × desarrollo × CTA)")
     args = ap.parse_args(argv)
 
     if args.demo:
@@ -48,6 +50,10 @@ def main(argv: list[str] | None = None) -> int:
                                                          else "account_sample.json"))
         if args.ecommerce:
             args.orders = args.orders or str(SAMPLE_DIR / "orders_sample.csv")
+        if args.modular:
+            args.input = str(SAMPLE_DIR / "insights_modular.json")
+            args.compare = args.daily = None
+            args.breakdown = []
     if not args.input:
         ap.error("--input es obligatorio (o usa --demo)")
 

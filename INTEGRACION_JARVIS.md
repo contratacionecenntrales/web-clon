@@ -74,6 +74,7 @@ Herramientas:
 | `meta_ads_lead_quality_sync` | Etapas del CRM → Conversions API (hasheado; dry-run; `execute=true` → `approval_callback`) | Solo con aprobación (no es gasto) |
 | `meta_ads_ecommerce_economics` | Costes de la tienda → contribución por pedido, ROAS/CPA de equilibrio y objetivo, ofertas, plan de escalado | No |
 | `meta_ads_store_analysis` | Export de pedidos → MER, nc-CAC, beneficio tras publicidad, atribución Meta vs. caja, roles de producto, calendario | No |
+| `meta_ads_creative_matrix` | Matriz gancho × desarrollo × CTA, plan por fases con presupuesto y spec de la fase EN PAUSA (la cuenta la fija la plataforma) | No |
 | `meta_ads_product_creatives` | Ficha de producto → creatividades por ángulo (solo datos reales, filtro de políticas) | No |
 | `meta_ads_autopilot` | Ciclo diario: medir → pausar perdedores → crear hooks nuevos EN PAUSA → proponer escalados | Solo lo que permita `account.autopilot` (pausas y creaciones en pausa) |
 

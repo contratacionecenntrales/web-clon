@@ -24,7 +24,8 @@ Si la contribución es ≤ 0: **parar aquí**. Ninguna campaña arregla un pedid
 1. **Dejar de perder:** anuncios a PAUSAR, gasto por encima del techo rentable.
 2. **Oferta/AOV:** `metaads ecommerce offers --roas <actual>` → pack, umbral de envío gratis, regalo.
 3. **Producto:** héroes con presupuesto propio; puertas de entrada para captar; cola → catálogo.
-4. **Creatividad:** `metaads ecommerce creatives ficha.json` → 3-5 conceptos/semana por héroe.
+4. **Creatividad:** `metaads ecommerce creatives ficha.json` → 3-5 conceptos/semana por héroe; para volumen,
+   prueba por piezas del héroe: `metaads modular plan|specs matriz.json` (gancho × desarrollo × CTA por fases).
 5. **Escalado:** `metaads ecommerce scale --spend … --roas … --goal-month …` → calendario de subidas.
 6. **Calendario:** `metaads ecommerce calendar` → tareas atrasadas y próximas.
 

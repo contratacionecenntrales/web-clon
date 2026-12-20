@@ -84,6 +84,7 @@ Para tiendas online: **Ecommerce (6) → Analista (3) → Estratega (1) → Crea
 | Leads: formularios, calidad por anuncio con el CRM | `python3 scripts/metaads.py leads fetch --form ID --statuses crm.csv` (PII solo en `data/leads/`; nunca la muestres) |
 | Calidad de leads → Meta (Conversions API) | `python3 scripts/metaads.py leads capi …` (dry-run) → `--execute` solo con aprobación explícita |
 | Ecommerce: margen real, ofertas, escalado, tienda, calendario, creatividades de producto | `python3 scripts/metaads.py ecommerce economics\|offers\|scale\|store\|calendar\|creatives` · `report … --orders pedidos.csv` · `demo --ecommerce` |
+| Creatividades por piezas: matriz gancho × desarrollo × CTA, plan por fases, specs EN PAUSA, ganadores por pieza | `python3 scripts/metaads.py modular build\|plan\|specs\|analyze …` (`docs/creatividades-por-piezas.md`) |
 | Multicliente | `python3 scripts/metaads.py clients` · `--client NOMBRE` en cualquier comando (`docs/multicliente.md`) |
 | Assets | `image_path` (carpeta `assets/`) y `video_file_url` (https) en el spec: se suben al crear, antes de la campaña |
 | App web para el humano | `python3 scripts/metaads.py serve` (el humano crea con la frase `CREAR EN PAUSA`; tú no llames a `/api/create`) |
@@ -94,6 +95,7 @@ Para tiendas online: **Ecommerce (6) → Analista (3) → Estratega (1) → Crea
 - Objetivos de la cuenta: `config/account.json` (copiar de `config/account.example.json`).
 - Definiciones y fórmulas de métricas: `docs/metricas.md`.
 - Plantillas: `templates/` (brief, matriz de testing, criterios de decisión, checklist pre-lanzamiento, spec JSON).
+- Creatividades por piezas (nomenclatura `VID_H07_M2_C1_V1`, fases, estadística): `docs/creatividades-por-piezas.md`.
 - Ecommerce (fórmulas, export de pedidos, catálogo DPA, escalado): `docs/ecommerce.md`.
 - Leads y Conversions API: `docs/leads-capi.md`. Multicliente: `docs/multicliente.md`.
 - Conexión MCP: `docs/setup-meta-mcp.md`. Fallback Marketing API: `docs/fallback-marketing-api.md`. App: `docs/app-web.md`.

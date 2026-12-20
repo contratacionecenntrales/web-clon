@@ -22,6 +22,7 @@ En Claude Code (con el MCP conectado, ver `docs/setup-meta-mcp.md`): `/crear-cam
 | **Autopiloto diario** (`metaads autopilot`) | Mide, pausa perdedores, crea en pausa nuevos hooks sobre el asset ganador, propone escalados |
 | **Leads** | Formulario instantáneo, oferta Grand Slam, imán de leads; descarga de leads, € por lead cualificado con el CRM, envío de calidad a Conversions API y webhooks firmados (`metaads leads`) |
 | **Ecommerce** (`metaads ecommerce`, `/ecommerce`, Agente 6) | Margen real por pedido y ROAS de equilibrio, verdad de caja desde el export de Shopify/WooCommerce (MER, nc-CAC, beneficio tras publicidad, atribución de Meta vs. tienda), roles de producto, laboratorio de ofertas, plan de escalado con rendimientos decrecientes, calendario comercial, creatividades de producto, retargeting de catálogo (DPA) y freno de escalados si la tienda pierde dinero |
+| **Creatividades por piezas** (`metaads modular`) | Matriz gancho × desarrollo × CTA (p. ej. 50 × 3 × 3 = 450 anuncios) con plan de grabación, prueba por fases con presupuesto (ganchos → desarrollos → CTA), specs EN PAUSA con código por pieza y panel de ganadores por pieza con significancia |
 | **Multicliente** | `--client NOMBRE`: cuenta, memoria, datos, leads e informes aislados por cliente (`metaads clients`) |
 | **Assets** | Subida de imágenes (`assets/`) y vídeos (https) al crear, con espera de procesado; informes asíncronos para periodos largos |
 | **Workflows** (`workflows/`, `.claude/commands/`) | A crear campaña en PAUSA · B auditoría · C command center · D autopiloto · E growth ecommerce |
@@ -51,6 +52,12 @@ python3 scripts/metaads.py ecommerce calendar --country ES
 python3 scripts/metaads.py ecommerce creatives templates/producto-ecommerce.json
 python3 scripts/metaads.py plan templates/brief-ecommerce.json --out specs/   # SCALE + TEST + RTG catálogo
 python3 scripts/metaads.py report --input … --orders pedidos.csv          # panel Ecommerce en el dashboard
+# Creatividades por piezas (gancho × desarrollo × CTA)
+python3 scripts/metaads.py modular build templates/matriz-modular.json    # matriz + plan de grabación
+python3 scripts/metaads.py modular plan templates/matriz-modular.json --cpm 9 --ctr 1.2
+python3 scripts/metaads.py modular specs templates/matriz-modular.json --phase 1 --out specs/
+python3 scripts/metaads.py modular analyze data/raw/<insights>.json       # ganadores por pieza
+python3 scripts/metaads.py demo --modular                                 # prueba ficticia en el dashboard
 ```
 Ejemplo de `brief.json` para `plan`:
 ```json
@@ -78,7 +85,7 @@ Ver **`INTEGRACION_JARVIS.md`**: herramientas listas para *tool use* (`integrati
 
 ## Documentación
 `docs/setup-meta-mcp.md` (conectar el MCP) · `docs/app-web.md` · `docs/arquitectura.md` ·
-`docs/fallback-marketing-api.md` · `docs/metricas.md` · `docs/ecommerce.md` · `docs/leads-capi.md` · `docs/multicliente.md`
+`docs/fallback-marketing-api.md` · `docs/metricas.md` · `docs/ecommerce.md` · `docs/creatividades-por-piezas.md` · `docs/leads-capi.md` · `docs/multicliente.md`
 
 ## Instalación como paquete (opcional)
 `pip install -e .` → comando `metaads` disponible en el entorno (sin dependencias externas).

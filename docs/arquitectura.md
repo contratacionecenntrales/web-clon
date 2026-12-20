@@ -22,6 +22,8 @@ scripts/
     ├── ecommerce.py     economía del pedido, export de pedidos, MER/nc-CAC, roles de producto, ofertas, escalado, calendario
     ├── ecom_creative.py creatividades de producto por ángulo (solo datos reales) y creatividad de catálogo (DPA)
     ├── report_ecommerce.py panel «Ecommerce» del dashboard
+    ├── modular.py       creatividades por piezas: matriz gancho × desarrollo × CTA, fases, specs, ganadores por pieza
+    ├── report_modular.py panel «Creatividades por piezas» del dashboard
     ├── notify.py        notificaciones por webhook (Slack/Make/Zapier/n8n)
     ├── advanced.py      métricas avanzadas: embudo, POAS, ritmo, Pareto, ángulo/formato/hook, estadística, elasticidad, video, desgloses
     ├── report_html.py   dashboard HTML autocontenido + resumen Markdown
@@ -75,4 +77,5 @@ Brief ─► planner ─► spec (PAUSED, copies PENDIENTE) ─► agente creati
 | `test_phase3.py` | leads y PII enmascarada, importes ES/EN, CRM, eventos CAPI (hash, 7 días, deduplicación), webhooks (firma, verificación), informes asíncronos, subida de imágenes/vídeos (confinada a `assets/`, antes de la campaña, sin mutar el spec), Conversions API en dry-run, multicliente y CLI `leads` |
 | `test_upgrades.py` | configuración estricta, memoria/idempotencia, enfriamientos, iteraciones solo en TEST, protección por ID, bloqueo concurrente, notificaciones, gramática y políticas de copies en 4 ofertas (incl. salud e ingresos), formulario y seguimiento |
 | `test_ecommerce.py` | economía del pedido con valores de referencia, export Shopify/WooCommerce/JSON (estados, reembolsos, fechas ES, sin PII), verdad de la tienda, roles de producto, ofertas (el coste no baja con el descuento), escalado por modos, calendario ES/MX, creatividades con filtro de políticas, plan SCALE+TEST+RTG, catálogo DPA creado en PAUSED contra Meta simulada, freno del autopiloto, informe y CLI `ecommerce` |
+| `test_modular.py` | nomenclatura por piezas, matriz (manual primero, políticas, sin datos inventados), presupuesto por fases, specs EN PAUSA (≤ 8 anuncios/conjunto), ganadores y perdedores plantados, falsos positivos con ganchos iguales, sesgo de muestra de fases posteriores, informe, CLI y herramienta Jarvis |
 | `test_cli.py` | CLI como la usa una persona (subprocess), incluido `serve` |

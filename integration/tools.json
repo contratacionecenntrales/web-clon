@@ -778,5 +778,55 @@
       },
       "additionalProperties": false
     }
+  },
+  {
+    "name": "meta_ads_creative_matrix",
+    "description": "Fábrica de creatividades por piezas: de la ficha de producto / oferta y los ganchos que escriba la persona genera la matriz GANCHO (0-5 s) × DESARROLLO × CTA, el plan de grabación y el plan de prueba por FASES con presupuesto (1 ganchos por hook rate, 2 desarrollos por CTR, 3 CTAs por coste por compra). Con 'phase' devuelve el spec de TEST de esa fase EN PAUSA (nombres VID_H07_M2_C1_V1 para atribuir cada métrica a su pieza) y su validación. No publica nada. Los ganadores por pieza aparecen después en meta_ads_analyze → creative_modules.",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "matrix"
+      ],
+      "properties": {
+        "matrix": {
+          "type": "object",
+          "description": "Formato templates/matriz-modular.json: business_type, target_hooks, hooks[], bodies[], ctas[], body_types[], product{} u offer{}, settings{link, target_cpa, cpm, ctr_pct, top_hooks, top_combos}"
+        },
+        "phase": {
+          "type": "integer",
+          "enum": [
+            1,
+            2,
+            3
+          ]
+        },
+        "winning_hooks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Fase 2/3: ganchos ganadores (H03…)"
+        },
+        "winning_bodies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Fase 3: desarrollos ganadores (M2…)"
+        },
+        "target_cpa": {
+          "type": "number"
+        },
+        "cpm": {
+          "type": "number",
+          "description": "CPM real de la cuenta"
+        },
+        "ctr_pct": {
+          "type": "number",
+          "description": "CTR de enlace real de la cuenta (%)"
+        }
+      },
+      "additionalProperties": false
+    }
   }
 ]

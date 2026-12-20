@@ -39,6 +39,9 @@ plan de testing y reglas de escalado. Verifica que el presupuesto total ≤ apro
 ## Paso 2 — Creatividades (`meta-creative`)
 Pasa brief + estrategia (nº de ad sets/conceptos). Debe devolver matriz de ángulos, hooks, copies, guiones y el bloque
 `creatives[]`. Mínimo 3 anuncios por ad set de test.
+**Si hay vídeo y presupuesto de testeo**, usa la prueba por piezas (gancho × desarrollo × CTA):
+`python3 scripts/metaads.py modular build|plan|specs matriz.json` → spec de la fase 1 EN PAUSA (ganchos), y las
+fases 2-3 con los ganadores del panel «Creatividades por piezas» (`docs/creatividades-por-piezas.md`).
 
 ## Paso 3 — Spec JSON
 Ensambla `specs/<CAMPAÑA>.json` siguiendo `templates/campaign-spec.schema.json`

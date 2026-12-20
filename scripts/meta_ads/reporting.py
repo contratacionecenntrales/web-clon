@@ -37,6 +37,8 @@ def build_report(current: list[dict], previous: list[dict] | None, account: dict
     a = analyze(current, previous, account, rules, daily, breakdown, crm)
     from .ecommerce import growth_snapshot
     a["growth"] = growth_snapshot(a, account, orders)
+    from .modular import module_report
+    a["modular"] = module_report(a["items"])
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     now = dt.datetime.now()
@@ -80,4 +82,9 @@ def console_summary(a: dict[str, Any]) -> str:
     if sc:
         lines.append(f"Escalado: {sc.get('verdict')} → {sc.get('target_daily_spend', '—')}/día")
     lines += [f"  ▸ {lv['lever']}: {lv['action']}" for lv in g.get("levers", [])[:5]]
+    md = a.get("modular")
+    if md:
+        h = md["dimensions"]["hook"]
+        lines.append(f"Piezas · {md['ads']} anuncios con código · mejores ganchos {', '.join(h['top']) or '—'}")
+        lines += [f"  ▸ {s}" for s in md["next_steps"][:3]]
     return "\n".join(lines)

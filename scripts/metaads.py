@@ -15,6 +15,7 @@
   python3 scripts/metaads.py leads forms|fetch|capi         Leads: formularios, calidad por anuncio con el CRM, envío a CAPI
   python3 scripts/metaads.py clients                         Clientes de la agencia (config/clients/*.json)
   python3 scripts/metaads.py ecommerce economics|offers|scale|store|calendar|creatives   Crecimiento ecommerce
+  python3 scripts/metaads.py modular build|plan|specs|analyze matriz.json   Creatividades gancho × desarrollo × CTA por fases
   python3 scripts/metaads.py demo --ecommerce                Tienda ficticia: verdad de caja, productos, escalado
   python3 scripts/metaads.py sample                          Regenera data/sample/
 
@@ -540,6 +541,105 @@ def cmd_clients(_: list[str]) -> int:
     return 0
 
 
+def cmd_modular(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads modular", description=(
+        "Fábrica de creatividades por piezas (gancho × desarrollo × CTA). build: matriz y plan de grabación · "
+        "plan: presupuesto por fases · specs: campaña de TEST de una fase EN PAUSA · analyze: ganadores por pieza "
+        "desde insights reales"))
+    ap.add_argument("action", choices=["build", "plan", "specs", "analyze"])
+    ap.add_argument("file", help="build/plan/specs: matriz (templates/matriz-modular.json) · analyze: insights JSON/CSV")
+    ap.add_argument("--phase", type=int, choices=[1, 2, 3], default=1, help="specs: fase a generar")
+    ap.add_argument("--hooks", help="specs fase 2/3: ganchos ganadores (H03,H17…)")
+    ap.add_argument("--bodies", help="specs fase 3: desarrollos ganadores (M2…)")
+    ap.add_argument("--cpm", type=float, help="CPM real de la cuenta")
+    ap.add_argument("--ctr", type=float, help="CTR de enlace real de la cuenta (%%)")
+    ap.add_argument("--target-cpa", type=float, help="CPA objetivo (fase 3)")
+    ap.add_argument("--event", default="purchase", help="analyze: evento de conversión")
+    ap.add_argument("--out", help="specs: carpeta donde guardar el spec")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    from meta_ads import modular as M
+    from meta_ads.config import load_json
+
+    def show(o: object) -> None:
+        print(json.dumps(o, ensure_ascii=False, indent=2, default=str))
+
+    try:
+        if a.action == "analyze":
+            from meta_ads.csv_import import load_rows_any
+            from meta_ads.metrics import aggregate, normalize
+            raw = load_rows_any(Path(a.file).read_text(encoding="utf-8-sig"), a.event)
+            rows = [normalize(r, a.event, level="ad") for r in raw]
+            rep = M.module_report([r.metrics() for r in aggregate(rows)])
+            if rep is None:
+                raise ValueError("Ningún anuncio usa la nomenclatura de piezas (…_H07_M2_C1_V1)")
+            if a.json:
+                show(rep)
+                return 0
+            for dim, d in rep["dimensions"].items():
+                print(f"\n{dim.upper()} · {d['metric']} · mejores: {', '.join(d['top']) or '—'}")
+                for r in d["rows"][:12]:
+                    rate = "—" if r["rate_pct"] is None else f"{r['rate_pct']:.2f} %"
+                    print(f"  {r['id']:5} {r['verdict']:20} {rate:>9}  impr {r['impressions']:>8}  gasto {r['spend']:>9.2f}")
+            print("\nSiguiente paso:")
+            for s in rep["next_steps"]:
+                print("  ▸", s)
+            return 0
+        m = load_json(a.file, "matriz")
+        st = m.setdefault("settings", {}) if isinstance(m, dict) else {}
+        matrix = M.build_matrix(m)
+        cpa = a.target_cpa or st.get("target_cpa")
+        plan = M.phase_plan(len(matrix["hooks"]), len(matrix["bodies"]), len(matrix["ctas"]), cpa,
+                            a.cpm or st.get("cpm"), a.ctr or st.get("ctr_pct"), st)
+        if a.action == "build":
+            if a.json:
+                show({"matrix": matrix, "plan": plan})
+                return 0
+            print(f"{len(matrix['hooks'])} ganchos × {len(matrix['bodies'])} desarrollos × {len(matrix['ctas'])} CTAs "
+                  f"= {matrix['combinations']} anuncios posibles")
+            for h in matrix["hooks"]:
+                print(f"  {h['id']} [{h['angle']}] {h['text']}")
+            for b in matrix["bodies"]:
+                print(f"  {b['id']} [{b['type']}] {b['outline']}")
+            for c in matrix["ctas"]:
+                print(f"  {c['id']} [{c['button']}] {c['text']}")
+            print("\nPlan de grabación:")
+            for s in matrix["recording_plan"]:
+                print("  ·", s)
+            for w in matrix["warnings"]:
+                print("AVISO:", w)
+            return 0
+        if a.action == "plan":
+            if a.json:
+                show(plan)
+                return 0
+            for p in plan["phases"]:
+                print(f"Fase {p['phase']} · {p['name']}: {p['combo']} → {p['ads']} anuncios en {p['adsets']} conjunto(s) · "
+                      f"{p['days']} días · {p['budget']:.2f} ({p['daily_budget']:.2f}/día) · {p['metric']} · {p['sample']}")
+            print(f"Total por fases: {plan['total_budget']:.2f} · {plan['tested_ads']} anuncios probados de "
+                  f"{plan['full_grid_ads']} posibles")
+            if plan.get("savings_note"):
+                print(plan["savings_note"])
+            for x in plan["rules"] + plan["assumptions"]:
+                print("·", x)
+            return 0
+        winners = {"hooks": a.hooks.split(",") if a.hooks else [], "bodies": a.bodies.split(",") if a.bodies else []}
+        spec = M.phase_spec(m, matrix, a.phase, plan, winners)
+        if a.out:
+            out = Path(a.out)
+            out.mkdir(parents=True, exist_ok=True)
+            f = out / f"{spec['campaign']['name']}.json"
+            f.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"Spec guardado (todo EN PAUSA): {f}\nSiguiente: monta y sube los vídeos (video_file_url) y valida "
+                  f"con: python3 scripts/metaads.py validate {f}")
+        else:
+            show(spec)
+        return 0
+    except (ValueError, OSError) as ex:
+        print(f"ERROR: {ex}", file=sys.stderr)
+        return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -557,6 +657,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_clients(rest)
     if cmd == "ecommerce":
         return cmd_ecommerce(rest)
+    if cmd == "modular":
+        return cmd_modular(rest)
     if cmd == "leads":
         return cmd_leads(rest)
     if cmd == "serve":

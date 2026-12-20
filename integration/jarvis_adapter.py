@@ -41,6 +41,7 @@ from meta_ads.fetcher import fetch, resolve_period  # noqa: E402
 from meta_ads import ecommerce as ecom  # noqa: E402
 from meta_ads import leads as lead_lib  # noqa: E402
 from meta_ads.ecom_creative import creatives_for_product  # noqa: E402
+from meta_ads import modular  # noqa: E402
 from meta_ads.hormozi import followup_scripts, form_spec, hooks as offer_hooks, offer_audit  # noqa: E402
 from meta_ads.planner import PlanError, plan  # noqa: E402
 from meta_ads.reporting import build_report  # noqa: E402
@@ -182,6 +183,7 @@ class MetaAdsTools:
                                  ("cpql", "quality_rate_pct", "cost_per_sale", "crm_roas")} if adv.get("lead_quality") else None,
             },
             "ecommerce": _growth_summary(a.get("growth")),
+            "creative_modules": _modular_summary(a.get("modular")),
             "note": "Las acciones de gasto (escalar, reactivar) son PROPUESTAS: requieren aprobación humana.",
         }
 
@@ -308,6 +310,33 @@ class MetaAdsTools:
         cs = creatives_for_product(p, angles, per, link)
         return {"creatives": cs, "count": len(cs),
                 "note": "Ángulos sin datos reales (reseñas, escasez, regalo…) se omiten. Pásalas por meta_ads_validate_spec."}
+
+    def _t_meta_ads_creative_matrix(self, a: dict) -> dict:
+        m = a.get("matrix")
+        if not isinstance(m, dict):
+            raise ToolError("Falta 'matrix' (objeto)", hint="Plantilla: templates/matriz-modular.json")
+        m = json.loads(json.dumps(m))
+        st = m.setdefault("settings", {})
+        if not isinstance(st, dict):
+            raise ToolError("matrix.settings debe ser un objeto")
+        acc = self.account() if (self._account is not None or config.ACCOUNT_PATH.exists()) else {}
+        for k in ("ad_account_id", "page_id", "pixel_id", "currency", "country"):   # la cuenta manda sobre el modelo
+            if acc.get(k):
+                st["account_id" if k == "ad_account_id" else k] = acc[k]
+        matrix = modular.build_matrix(m)
+        cpa = a.get("target_cpa") or st.get("target_cpa") or (acc.get("kpi") or {}).get("target_cpa")
+        plan_ = modular.phase_plan(len(matrix["hooks"]), len(matrix["bodies"]), len(matrix["ctas"]), cpa,
+                                   a.get("cpm") or st.get("cpm"), a.get("ctr_pct") or st.get("ctr_pct"), st)
+        out: dict[str, Any] = {"matrix": matrix, "plan": plan_}
+        phase = a.get("phase")
+        if phase:
+            winners = {"hooks": a.get("winning_hooks") or [], "bodies": a.get("winning_bodies") or []}
+            spec = modular.phase_spec(m, matrix, int(phase), plan_, winners)
+            out["spec"] = spec
+            out["validation"] = validate_spec(spec, acc or None).as_dict()
+            out["note"] = ("Spec EN PAUSA: monta y sube los vídeos, pásalo por meta_ads_validate_spec y créalo con "
+                           "meta_ads_create_paused (requiere aprobación humana).")
+        return out
 
     def _t_meta_ads_lead_followup(self, a: dict) -> dict:
         offer = a.get("offer") or (self._account or {}).get("offer")
@@ -609,6 +638,15 @@ def _growth_summary(g: dict[str, Any] | None) -> dict[str, Any] | None:
         "next_dates": [{"date": c["date"], "event": c["event"], "days_left": c["days_left"]}
                        for c in g.get("calendar") or []][:3],
     }
+
+
+def _modular_summary(md: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not md:
+        return None
+    return {"ads": md["ads"], "control": md.get("control"), "next_steps": md["next_steps"],
+            **{k: {"top": d["top"], "winners": [r["id"] for r in d["rows"] if r["verdict"] == "GANADOR"],
+                   "losers": [r["id"] for r in d["rows"] if r["verdict"] == "PERDEDOR"], "insufficient": d["insufficient"]}
+               for k, d in md["dimensions"].items()}}
 
 
 def _spec_hash(spec: dict[str, Any]) -> str:
