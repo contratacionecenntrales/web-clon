@@ -31,9 +31,12 @@ def read_rows(path: str | Path | None, conversion_event: str = "purchase") -> li
 
 def build_report(current: list[dict], previous: list[dict] | None, account: dict[str, Any],
                  out_dir: str | Path, daily: list[dict] | None = None, rules_path: str | None = None,
-                 tag: str = "", breakdown: list[dict] | None = None, crm: list[dict] | None = None) -> dict[str, Any]:
+                 tag: str = "", breakdown: list[dict] | None = None, crm: list[dict] | None = None,
+                 orders: list[dict] | None = None) -> dict[str, Any]:
     rules = load_rules(rules_path, account.get("decision_rules_overrides"))
     a = analyze(current, previous, account, rules, daily, breakdown, crm)
+    from .ecommerce import growth_snapshot
+    a["growth"] = growth_snapshot(a, account, orders)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     now = dt.datetime.now()
@@ -64,4 +67,17 @@ def console_summary(a: dict[str, Any]) -> str:
     if a.get("spend_at_risk"):
         lines.append(f"Gasto en objetos a pausar: {a['spend_at_risk']:.2f} {cur}")
     lines += [f"  [{al['level']}] {al['text']}" for al in a["alerts"][:10]]
+    g = a.get("growth") or {}
+    ue, st, sc = g.get("economics") or {}, g.get("store") or {}, g.get("scale") or {}
+    if ue:
+        lines.append(f"Ecommerce · contribución/pedido {ue.get('contribution')} {cur} · ROAS equilibrio "
+                     f"{ue.get('breakeven_roas')} · objetivo {ue.get('target_roas')}")
+    if st:
+        lines.append(f"Tienda · {st['orders']} pedidos · ingresos netos {st['net_revenue']:.2f} {cur} · MER "
+                     f"{st.get('mer', '—')} · clientes nuevos {st['new_customers']} · nc-CAC {st.get('nc_cac', '—')}"
+                     + (f" · beneficio tras publicidad {st['contribution_after_ads']:.2f}"
+                        if st.get("contribution_after_ads") is not None else ""))
+    if sc:
+        lines.append(f"Escalado: {sc.get('verdict')} → {sc.get('target_daily_spend', '—')}/día")
+    lines += [f"  ▸ {lv['lever']}: {lv['action']}" for lv in g.get("levers", [])[:5]]
     return "\n".join(lines)

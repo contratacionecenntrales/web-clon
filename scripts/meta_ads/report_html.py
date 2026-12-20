@@ -5,6 +5,7 @@ import html
 from typing import Any
 
 from .report_advanced import CSS as ADV_CSS, render_advanced
+from .report_ecommerce import CSS as ECOM_CSS, render_growth
 from .report_html_base import fmt, safe_json
 from .rules import HOLD, INSUFFICIENT, ITERATE, KILL, SCALE
 
@@ -241,7 +242,7 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
               else "Periodo del export")
     comp = "vs. periodo anterior" if a["period"]["has_comparison"] else "sin periodo de comparación"
     return f"""<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Meta Ads Command Center</title><style>{CSS}{ADV_CSS}</style></head><body><main>
+<title>Meta Ads Command Center</title><style>{CSS}{ADV_CSS}{ECOM_CSS}</style></head><body><main>
 <header><h1>{title}</h1><p>{period} · {comp} · Evento: {html.escape(str(acc.get("conversion_event") or "—"))} · Nivel: {html.escape(str(a["level"]))}</p>
 <span class="badge-safe">Solo lectura · las acciones son propuestas que requieren aprobación humana</span></header>
 <section aria-labelledby="todo-h"><h2 id="todo-h">Acciones de hoy</h2><div class="todos">{todo_html}</div></section>
@@ -252,6 +253,7 @@ def render_html(a: dict[str, Any], generated_at: str) -> str:
 <div class="tablewrap"><table id="decisions"><thead><tr><th class="l">Decisión</th><th class="l">Nombre</th><th>Inversión</th><th>Conv.</th><th>CPA</th><th>ROAS</th>
 <th class="x">CTR link</th><th class="x">CPM</th><th class="x">Frec.</th><th class="x">Hook</th><th class="x">Hold</th><th class="l">Motivo → acción propuesta</th></tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div></section>
+{render_growth(a.get("growth"), cur)}
 {render_advanced(a.get("advanced"), cur)}
 <footer>Generado {generated_at} · Umbrales: config/decision_rules.json{ref_note}{reach_note}</footer>
 </main><div id="tip" role="tooltip"></div><script>{JS}</script>

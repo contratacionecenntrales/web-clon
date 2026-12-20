@@ -19,6 +19,9 @@ scripts/
     ├── autopilot.py     ciclo diario: salvaguardas → pausar perdedores → iterar en PAUSED → proponer escalados
     ├── state.py         memoria por cuenta (SQLite): idempotencia, enfriamientos, aprobaciones, ganadores
     ├── leads.py         leads (PII separada), estados del CRM, € por lead cualificado, eventos CAPI, webhooks firmados
+    ├── ecommerce.py     economía del pedido, export de pedidos, MER/nc-CAC, roles de producto, ofertas, escalado, calendario
+    ├── ecom_creative.py creatividades de producto por ángulo (solo datos reales) y creatividad de catálogo (DPA)
+    ├── report_ecommerce.py panel «Ecommerce» del dashboard
     ├── notify.py        notificaciones por webhook (Slack/Make/Zapier/n8n)
     ├── advanced.py      métricas avanzadas: embudo, POAS, ritmo, Pareto, ángulo/formato/hook, estadística, elasticidad, video, desgloses
     ├── report_html.py   dashboard HTML autocontenido + resumen Markdown
@@ -71,4 +74,5 @@ Brief ─► planner ─► spec (PAUSED, copies PENDIENTE) ─► agente creati
 | `test_leads_autopilot.py` | metodología de oferta (no inventa pruebas/garantías), leads con formulario, CRM, autopiloto (salvaguardas, ejecución contra Meta simulada sin activar ni tocar presupuestos) |
 | `test_phase3.py` | leads y PII enmascarada, importes ES/EN, CRM, eventos CAPI (hash, 7 días, deduplicación), webhooks (firma, verificación), informes asíncronos, subida de imágenes/vídeos (confinada a `assets/`, antes de la campaña, sin mutar el spec), Conversions API en dry-run, multicliente y CLI `leads` |
 | `test_upgrades.py` | configuración estricta, memoria/idempotencia, enfriamientos, iteraciones solo en TEST, protección por ID, bloqueo concurrente, notificaciones, gramática y políticas de copies en 4 ofertas (incl. salud e ingresos), formulario y seguimiento |
+| `test_ecommerce.py` | economía del pedido con valores de referencia, export Shopify/WooCommerce/JSON (estados, reembolsos, fechas ES, sin PII), verdad de la tienda, roles de producto, ofertas (el coste no baja con el descuento), escalado por modos, calendario ES/MX, creatividades con filtro de políticas, plan SCALE+TEST+RTG, catálogo DPA creado en PAUSED contra Meta simulada, freno del autopiloto, informe y CLI `ecommerce` |
 | `test_cli.py` | CLI como la usa una persona (subprocess), incluido `serve` |

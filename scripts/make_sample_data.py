@@ -6,6 +6,7 @@ No representan ninguna cuenta real. Produce, igual que se piden a la API:
   * insights_daily.json — nivel cuenta, time_increment=1 (serie diaria de 7 días)
   * insights_breakdown.json — desgloses publisher_platform+platform_position y age+gender
   * account_sample.json — configuración de cuenta de ejemplo
+  * orders_sample.csv + account_ecommerce_sample.json — tienda ficticia (export estilo Shopify, 12 meses)
 Uso: python3 scripts/make_sample_data.py
 """
 from __future__ import annotations
@@ -67,6 +68,76 @@ def ad_row(i: int, spec: tuple, since: dt.date, until: dt.date, prev: bool, rnd:
     return row
 
 
+PRODUCTS = [  # sku, nombre, precio IVA incl., coste sin IVA, peso de venta, propensión a recompra del cliente
+    ("LUM-01", "Soporte lumbar Pro", 59.90, 15.0, 0.38, 0.22),
+    ("LUM-02", "Cojín ergonómico", 34.90, 9.0, 0.22, 0.45),
+    ("LUM-03", "Faja térmica", 44.90, 25.0, 0.16, 0.15),
+    ("LUM-05", "Pack 2 soportes", 99.00, 30.0, 0.12, 0.25),
+    ("LUM-04", "Kit de estiramientos", 24.90, 4.0, 0.06, 0.30),
+    ("LUM-06", "Funda de repuesto", 14.90, 3.0, 0.06, 0.20),
+]
+
+
+def make_orders(rnd: random.Random) -> str:
+    """Pedidos FICTICIOS con el formato del export de Shopify (una fila por línea; campos del pedido solo en la
+    primera). Emails en el dominio reservado ejemplo.com."""
+    import csv
+    import io
+    start = UNTIL - dt.timedelta(days=364)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Name", "Email", "Financial Status", "Created at", "Subtotal", "Shipping", "Taxes", "Total",
+                "Discount Amount", "Refunded Amount", "Lineitem quantity", "Lineitem name", "Lineitem price",
+                "Lineitem sku"])
+    customers: list[tuple[str, float]] = []
+    n = 1000
+    weights = [p[4] for p in PRODUCTS]
+    for day in range(365):
+        d = start + dt.timedelta(days=day)
+        base = 9 + day / 365 * 9 + (6 if d.month == 11 and d.day >= 20 else 0)
+        for _ in range(max(1, int(rnd.gauss(base, 2.5)))):
+            n += 1
+            returning = customers and rnd.random() < 0.5
+            if returning:
+                email, prop = rnd.choice(customers)
+                if rnd.random() > prop:          # solo repiten según la propensión de su producto de entrada
+                    returning = False
+            if not returning:
+                first = rnd.choices(PRODUCTS, weights)[0]
+                email = f"cliente{len(customers) + 1}@ejemplo.com"
+                customers.append((email, first[5]))
+                lines = [first]
+            else:
+                lines = [rnd.choices(PRODUCTS, weights)[0]]
+            if rnd.random() < 0.25:
+                lines.append(rnd.choices(PRODUCTS[4:], [1, 1])[0])        # venta cruzada
+            sub = round(sum(p[2] for p in lines), 2)
+            ship = 0.0 if sub >= 50 else 4.95
+            total = round(sub + ship, 2)
+            refunded = total if rnd.random() < 0.05 else 0.0
+            ts = f"{d} {rnd.randint(8, 23):02d}:{rnd.randint(0, 59):02d}:00 +0100"
+            for i, p in enumerate(lines):
+                head = ([f"#{n}", email, "refunded" if refunded else "paid", ts, f"{sub:.2f}", f"{ship:.2f}",
+                         f"{total - total / 1.21:.2f}", f"{total:.2f}", "0.00", f"{refunded:.2f}"] if i == 0
+                        else [f"#{n}", "", "", "", "", "", "", "", "", ""])
+                w.writerow(head + ["1", p[1], f"{p[2]:.2f}", p[0]])
+    return buf.getvalue()
+
+
+ECOM_ACCOUNT = {
+    "_doc": "Tienda DEMO con datos ficticios (para metaads demo --ecommerce)",
+    "account_name": "Tienda DEMO (datos ficticios)", "ad_account_id": "act_000000000", "currency": "EUR",
+    "timezone": "Europe/Madrid", "country": "ES", "conversion_event": "purchase", "kpi": {"type": "ROAS"},
+    "budget": {"max_daily_account": 1200, "max_daily_per_adset": 400},
+    "ecommerce": {"platform": "shopify", "aov": 62, "prices_include_vat": True, "vat_rate": 0.21,
+                  "cogs_pct": 0.3, "shipping_charged": 1.5, "shipping_cost": 4.9, "payment_fee_pct": 0.019,
+                  "payment_fee_fixed": 0.25, "fulfilment_cost": 1.8, "return_rate": 0.05, "return_cost": 6,
+                  "repeat_orders_12m": 1.35, "profit_share_target": 0.35, "monthly_revenue_goal": 60000,
+                  "other_channels_share": 0.3,
+                  "sku_cogs": {p[0]: p[3] for p in PRODUCTS}},
+}
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     cur_since = UNTIL - dt.timedelta(days=DAYS - 1)
@@ -124,6 +195,9 @@ def main() -> None:
                  "budget": {"max_daily_account": 400, "max_daily_per_adset": 150}, "decision_rules_overrides": {}}}
     for name, data in files.items():
         (OUT / name).write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (OUT / "orders_sample.csv").write_text(make_orders(random.Random(20261128)), encoding="utf-8")
+    (OUT / "account_ecommerce_sample.json").write_text(json.dumps(ECOM_ACCOUNT, ensure_ascii=False, indent=1) + "\n",
+                                                        encoding="utf-8")
     print(f"Datos de ejemplo en {OUT}")
 
 

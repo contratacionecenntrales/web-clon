@@ -72,6 +72,9 @@ Herramientas:
 | `meta_ads_create_paused` | Dry-run; con `execute=true` → `approval_callback` → crea todo en PAUSED y verifica | Solo con aprobación |
 | `meta_ads_lead_quality` | Leads + CRM → % basura, cualificados, ventas, € por lead cualificado por anuncio (sin PII) | No |
 | `meta_ads_lead_quality_sync` | Etapas del CRM → Conversions API (hasheado; dry-run; `execute=true` → `approval_callback`) | Solo con aprobación (no es gasto) |
+| `meta_ads_ecommerce_economics` | Costes de la tienda → contribución por pedido, ROAS/CPA de equilibrio y objetivo, ofertas, plan de escalado | No |
+| `meta_ads_store_analysis` | Export de pedidos → MER, nc-CAC, beneficio tras publicidad, atribución Meta vs. caja, roles de producto, calendario | No |
+| `meta_ads_product_creatives` | Ficha de producto → creatividades por ángulo (solo datos reales, filtro de políticas) | No |
 | `meta_ads_autopilot` | Ciclo diario: medir → pausar perdedores → crear hooks nuevos EN PAUSA → proponer escalados | Solo lo que permita `account.autopilot` (pausas y creaciones en pausa) |
 
 **Programar el autopiloto en Jarvis:** una llamada diaria a `meta_ads_autopilot` con `execute=true` (o `metaads
@@ -91,8 +94,8 @@ cabecera `X-CSRF-Token` (está en la página `/`) y `Content-Type: application/j
 expones, ponla detrás de la autenticación de Jarvis. Detalle: `docs/app-web.md`.
 
 ### C) Dentro de Claude Code
-Abre el repo con Claude Code: `CLAUDE.md`, los 4 subagentes (`.claude/agents/`), los comandos `/crear-campana`,
-`/auditoria`, `/command-center` y el hook de seguridad funcionan tal cual. Conexión MCP: `docs/setup-meta-mcp.md`.
+Abre el repo con Claude Code: `CLAUDE.md`, los 6 subagentes (`.claude/agents/`), los comandos `/crear-campana`,
+`/auditoria`, `/command-center`, `/autopiloto`, `/ecommerce` y el hook de seguridad funcionan tal cual. Conexión MCP: `docs/setup-meta-mcp.md`.
 
 ## 4. Contrato de seguridad (obligatorio)
 1. **No borres ni puentees `approval_callback`.** Debe depender de una acción humana en la UI de Jarvis (botón +
@@ -120,6 +123,13 @@ Abre el repo con Claude Code: `CLAUDE.md`, los 4 subagentes (`.claude/agents/`),
 - **Multicliente**: una instancia de `MetaAdsTools` por cliente con su `account`, `state_dir` y `reports_dir`.
 - **Assets**: en el spec, `image_path` (dentro de `assets/` o `META_ADS_ASSETS_DIR`) y `video_file_url` (https);
   se suben dentro de `meta_ads_create_paused` tras la aprobación y antes de crear la campaña.
+
+### Ecommerce
+- `account.ecommerce` (costes de la tienda) lo fija la plataforma; el modelo puede pasar costes a
+  `meta_ads_ecommerce_economics` solo para simular escenarios: las puertas del autopiloto usan siempre la config.
+- `orders` (export de pedidos) en `meta_ads_analyze`/`meta_ads_autopilot` solo puede **frenar** escalados (tienda en
+  pérdidas o Meta atribuyéndose > 100 % de la caja), nunca habilitar gasto. Los emails se reducen a un hash.
+- Para tiendas grandes, envía 90-180 días de pedidos: el texto completo viaja en la llamada.
 
 ## 5. Configuración
 - `config/account.json` (o el dict `account` del adaptador): `ad_account_id`, `currency`, `conversion_event`,

@@ -404,7 +404,12 @@ def lead_quality(items: list[dict], crm: list[dict] | None, target_cpa: float | 
 
 # ------------------------------------------------------------------------------------------------ orquestación
 def resolve_margin(account: dict) -> float | None:
-    """Margen bruto desde account.gross_margin, account.kpi.gross_margin o 1 / kpi.breakeven_roas."""
+    """Margen sobre el valor que reporta Meta. Ecommerce: margen de CONTRIBUCIÓN real (IVA, producto, envío,
+    comisiones, devoluciones) de account.ecommerce. Si no: gross_margin, kpi.gross_margin o 1 / kpi.breakeven_roas."""
+    from .ecommerce import contribution_margin
+    cm = contribution_margin(account)
+    if cm:
+        return cm
     kpi = account.get("kpi") or {}
     for v in (account.get("gross_margin"), kpi.get("gross_margin")):
         try:

@@ -43,6 +43,17 @@ y acciones concretas.
 `account.autopilot`: pausar perdedores (con salvaguardas) y crear en pausa nuevos hooks sobre el mismo asset.
 Los escalados quedan como propuesta: preséntalos a la persona con acción · motivo · impacto · riesgo.
 
+## Tiendas online (ecommerce)
+Si la cuenta vende productos online, trabaja con la economía REAL, no con un ROAS «de manual»:
+1. `meta_ads_ecommerce_economics` → contribución por pedido, ROAS de equilibrio y objetivo, mejores ofertas y plan
+   de escalado. Nunca recomiendes escalar por debajo del equilibrio + 15 %.
+2. `meta_ads_store_analysis` con el export de pedidos → MER, nc-CAC, beneficio tras publicidad, cuánto se atribuye
+   Meta frente a la caja, roles de producto (HÉROE, PUERTA DE ENTRADA, UPSELL/PACK, VOLUMEN SIN MARGEN, COLA) y fechas.
+3. `meta_ads_product_creatives` → creatividades por ángulo con datos reales de la ficha.
+4. Pasa `orders` a `meta_ads_analyze` / `meta_ads_autopilot`: el panel Ecommerce y el freno de escalados dependen de ello.
+Palancas en orden: dejar de perder → oferta/AOV (packs, envío gratis, regalo antes que descuentos) → producto héroe
+→ volumen creativo (3-5 conceptos/semana) → escalado +20 %/48 h → calendario. Escalar sigue siendo una PROPUESTA.
+
 ## Cómo trabajas
 - **Captación de leads:** `meta_ads_offer_lab` → `meta_ads_lead_followup` (formulario + seguimiento) → `meta_ads_plan`.
 - **Bandeja y memoria:** `meta_ads_list_approvals` (preséntalas a la persona) y `meta_ads_history` (no repitas lo ya probado).

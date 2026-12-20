@@ -33,7 +33,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--account", help=f"Config de cuenta (por defecto {ACCOUNT_PATH.relative_to(ACCOUNT_PATH.parents[1])} si existe)")
     ap.add_argument("--rules", help="Ruta alternativa a decision_rules.json")
     ap.add_argument("--out", default=str(REPORTS_DIR))
+    ap.add_argument("--orders", help="Pedidos de la tienda (CSV de Shopify/WooCommerce o JSON): MER, clientes nuevos, "
+                                     "beneficio real tras publicidad y productos")
     ap.add_argument("--demo", action="store_true", help="Usa los datos ficticios de data/sample/")
+    ap.add_argument("--ecommerce", action="store_true", help="Con --demo: tienda ficticia con pedidos y economía real")
     args = ap.parse_args(argv)
 
     if args.demo:
@@ -41,7 +44,10 @@ def main(argv: list[str] | None = None) -> int:
         args.compare = str(SAMPLE_DIR / "insights_previous.json")
         args.daily = str(SAMPLE_DIR / "insights_daily.json")
         args.breakdown = [str(SAMPLE_DIR / "insights_breakdown.json")]
-        args.account = args.account or str(SAMPLE_DIR / "account_sample.json")
+        args.account = args.account or str(SAMPLE_DIR / ("account_ecommerce_sample.json" if args.ecommerce
+                                                         else "account_sample.json"))
+        if args.ecommerce:
+            args.orders = args.orders or str(SAMPLE_DIR / "orders_sample.csv")
     if not args.input:
         ap.error("--input es obligatorio (o usa --demo)")
 
@@ -56,7 +62,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.crm:
             from meta_ads.csv_import import load_crm_any
             crm = load_crm_any(Path(args.crm).read_text(encoding="utf-8-sig"))
-        res = build_report(current, previous, account, args.out, daily, args.rules, breakdown=breakdown, crm=crm)
+        orders = None
+        if args.orders:
+            from meta_ads.ecommerce import load_orders
+            orders = load_orders(Path(args.orders).read_text(encoding="utf-8-sig"))
+        res = build_report(current, previous, account, args.out, daily, args.rules, breakdown=breakdown, crm=crm,
+                           orders=orders)
     except (ValueError, RulesError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2

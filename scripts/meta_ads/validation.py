@@ -28,7 +28,7 @@ CTAS = {"SHOP_NOW", "LEARN_MORE", "SIGN_UP", "SUBSCRIBE", "GET_OFFER", "BOOK_TRA
         "GET_STARTED", "SEE_MORE", "REQUEST_TIME", "INSTALL_APP", "WATCH_MORE", "DONATE_NOW", "NO_BUTTON"}
 # Marcadores de texto pendiente: SOLO en mayúsculas (en español «todo» o «pendiente» son palabras normales)
 PLACEHOLDER_RE = re.compile(r"\b(PENDIENTE|TODO|XXX)\b|(?i:\blorem\b|\btbd\b)|"
-                            r"\{\{\s*(?!campaign\.|adset\.|ad\.|placement|site_source)")
+                            r"\{\{\s*(?!campaign\.|adset\.|ad\.|placement|site_source|product\.)")
 NAME_RE = re.compile(r"^[A-Z0-9]+(_[A-Za-z0-9\-]+){3,}$")
 
 # Políticas de Meta: ver policy.py (normaliza el texto y separa riesgos BLOQUEANTES de avisos)
@@ -104,6 +104,8 @@ def resolve_asset_path(value: Any) -> Path | None:
 
 
 def has_asset(c: dict[str, Any]) -> bool:
+    if str(c.get("format", "")) == "CATALOG":       # Meta usa las imágenes del catálogo
+        return True
     return bool(c.get("image_hash") or c.get("image_url") or c.get("video_id") or c.get("image_path")
                 or c.get("video_file_url"))
 
@@ -218,7 +220,11 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
             r.errors.append(f"Ad set '{a.get('name')}': optimization_goal {goal} incompatible con {objective}")
         if goal in {"OFFSITE_CONVERSIONS", "VALUE"}:
             po = a.get("promoted_object") if isinstance(a.get("promoted_object"), dict) else {}
-            if not (po.get("pixel_id") and po.get("custom_event_type")):
+            if po.get("product_set_id"):            # catálogo dinámico: el conjunto de productos sustituye al píxel
+                if not re.fullmatch(r"\d+", str(po["product_set_id"])) or not po.get("custom_event_type"):
+                    r.errors.append(f"Ad set '{a.get('name')}': catálogo requiere promoted_object.product_set_id "
+                                    "numérico y custom_event_type")
+            elif not (po.get("pixel_id") and po.get("custom_event_type")):
                 r.errors.append(f"Ad set '{a.get('name')}': falta promoted_object.pixel_id/custom_event_type")
         if goal in {"LEAD_GENERATION", "QUALITY_LEAD"}:
             po = a.get("promoted_object") if isinstance(a.get("promoted_object"), dict) else {}
@@ -388,6 +394,22 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
         fmt_ = str(c.get("format", ""))
         if fmt_.startswith("VIDEO") and (c.get("image_hash") or c.get("image_url")) and not c.get("video_id"):
             r.warnings.append(f"Creative '{name}': formato {fmt_} pero solo hay imagen")
+        if "{{product." in " ".join(str(c.get(k, "")) for k in ("hook", "primary_text", "headline", "description")) \
+                and fmt_ != "CATALOG":
+            r.errors.append(f"Creative '{name}': {{{{product.*}}}} solo funciona en creatividades de catálogo (CATALOG)")
+        if fmt_ == "CATALOG":
+            cat = spec.get("catalog") if isinstance(spec.get("catalog"), dict) else {}
+            if not (re.fullmatch(r"\d+", str(cat.get("catalog_id", ""))) and
+                    re.fullmatch(r"\d+", str(cat.get("product_set_id", "")))):
+                r.errors.append(f"Creative '{name}': catálogo dinámico requiere spec.catalog.catalog_id y "
+                                "product_set_id numéricos")
+            elif str((camp.get("promoted_object") or {}).get("product_catalog_id", "")) != str(cat["catalog_id"]):
+                r.errors.append("Campaña de catálogo: campaign.promoted_object.product_catalog_id debe ser el catálogo")
+            for ad in ads:
+                if str(ad.get("creative_key")) == str(c.get("key")):
+                    a = next((x for x in adsets if str(x.get("key")) == str(ad.get("adset_key"))), {})
+                    if str((a.get("promoted_object") or {}).get("product_set_id", "")) != str(cat.get("product_set_id")):
+                        r.errors.append(f"Anuncio '{ad.get('name')}': su ad set debe promocionar el mismo product_set_id")
         if fmt_ == "CAROUSEL":
             r.warnings.append(f"Creative '{name}': carrusel — create_from_spec crea anuncio de enlace simple; "
                               "créalo vía MCP/Ads Manager con child_attachments")

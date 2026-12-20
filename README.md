@@ -18,12 +18,13 @@ En Claude Code (con el MCP conectado, ver `docs/setup-meta-mcp.md`): `/crear-cam
 ## Qué incluye
 | Capa | Componentes |
 |---|---|
-| **Agentes** (`.claude/agents/`) | Estratega · Creativo/Copywriter · Analista · Auditor · Oferta y Leads (marcos de Hormozi) |
+| **Agentes** (`.claude/agents/`) | Estratega · Creativo/Copywriter · Analista · Auditor · Oferta y Leads (marcos de Hormozi) · Growth Ecommerce |
 | **Autopiloto diario** (`metaads autopilot`) | Mide, pausa perdedores, crea en pausa nuevos hooks sobre el asset ganador, propone escalados |
 | **Leads** | Formulario instantáneo, oferta Grand Slam, imán de leads; descarga de leads, € por lead cualificado con el CRM, envío de calidad a Conversions API y webhooks firmados (`metaads leads`) |
+| **Ecommerce** (`metaads ecommerce`, `/ecommerce`, Agente 6) | Margen real por pedido y ROAS de equilibrio, verdad de caja desde el export de Shopify/WooCommerce (MER, nc-CAC, beneficio tras publicidad, atribución de Meta vs. tienda), roles de producto, laboratorio de ofertas, plan de escalado con rendimientos decrecientes, calendario comercial, creatividades de producto, retargeting de catálogo (DPA) y freno de escalados si la tienda pierde dinero |
 | **Multicliente** | `--client NOMBRE`: cuenta, memoria, datos, leads e informes aislados por cliente (`metaads clients`) |
 | **Assets** | Subida de imágenes (`assets/`) y vídeos (https) al crear, con espera de procesado; informes asíncronos para periodos largos |
-| **Workflows** (`workflows/`, `.claude/commands/`) | A crear campaña en PAUSA · B auditoría · C command center · D autopiloto |
+| **Workflows** (`workflows/`, `.claude/commands/`) | A crear campaña en PAUSA · B auditoría · C command center · D autopiloto · E growth ecommerce |
 | **App web** (`metaads serve`) | Panel con dashboard, planificador, validar y crear con confirmación, configuración |
 | **CLI** (`scripts/metaads.py`) | `doctor` `serve` `demo` `report` `fetch` `plan` `validate` `create` `sample` |
 | **Motor** (`scripts/meta_ads/`) | métricas, importación CSV, reglas de decisión, planificador, auditor, cliente API, reporting |
@@ -40,6 +41,16 @@ python3 scripts/metaads.py plan brief.json --out specs/                   # estr
 python3 scripts/metaads.py validate specs/mi_campana.json
 python3 scripts/metaads.py create specs/mi_campana.json                   # dry-run
 python3 scripts/metaads.py create specs/mi_campana.json --execute         # crea en PAUSED (pide confirmación)
+# Ecommerce
+python3 scripts/metaads.py demo --ecommerce                               # tienda ficticia completa
+python3 scripts/metaads.py ecommerce economics                            # margen real y ROAS de equilibrio
+python3 scripts/metaads.py ecommerce offers --roas 2.6                    # qué oferta deja más
+python3 scripts/metaads.py ecommerce scale --spend 200 --roas 3.2 --goal-month 120000
+python3 scripts/metaads.py ecommerce store pedidos.csv --since 2026-11-01 --until 2026-11-30 --spend 6000 --meta-revenue 15000
+python3 scripts/metaads.py ecommerce calendar --country ES
+python3 scripts/metaads.py ecommerce creatives templates/producto-ecommerce.json
+python3 scripts/metaads.py plan templates/brief-ecommerce.json --out specs/   # SCALE + TEST + RTG catálogo
+python3 scripts/metaads.py report --input … --orders pedidos.csv          # panel Ecommerce en el dashboard
 ```
 Ejemplo de `brief.json` para `plan`:
 ```json
@@ -67,7 +78,7 @@ Ver **`INTEGRACION_JARVIS.md`**: herramientas listas para *tool use* (`integrati
 
 ## Documentación
 `docs/setup-meta-mcp.md` (conectar el MCP) · `docs/app-web.md` · `docs/arquitectura.md` ·
-`docs/fallback-marketing-api.md` · `docs/metricas.md` · `docs/leads-capi.md` · `docs/multicliente.md`
+`docs/fallback-marketing-api.md` · `docs/metricas.md` · `docs/ecommerce.md` · `docs/leads-capi.md` · `docs/multicliente.md`
 
 ## Instalación como paquete (opcional)
 `pip install -e .` → comando `metaads` disponible en el entorno (sin dependencias externas).

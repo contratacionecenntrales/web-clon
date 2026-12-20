@@ -12,7 +12,7 @@ from .validation import asset_problems, resolve_asset_path, validate_spec
 # Monedas sin decimales en Meta (offset 1). Resto: offset 100. Verifica en la doc de Meta si usas otra.
 ZERO_DECIMAL = {"CLP", "COP", "CRC", "HUF", "ISK", "IDR", "JPY", "KRW", "PYG", "TWD", "VND"}
 CAMPAIGN_FIELDS = {"name", "objective", "status", "special_ad_categories", "special_ad_category_country",
-                   "buying_type", "bid_strategy", "end_time", "start_time"}
+                   "buying_type", "bid_strategy", "end_time", "start_time", "promoted_object"}
 ADSET_FIELDS = {"name", "status", "optimization_goal", "billing_event", "bid_strategy", "targeting",
                 "promoted_object", "start_time", "end_time", "destination_type"}
 
@@ -23,6 +23,19 @@ def to_minor(amount: float, currency: str) -> int:
 
 def build_creative_payload(spec: dict, c: dict) -> dict:
     link = c["link"]
+    if str(c.get("format", "")) == "CATALOG":
+        # Anuncio dinámico de catálogo: Meta rellena {{product.name}}, {{product.price}} e imagen por producto
+        story_c: dict[str, Any] = {"page_id": spec.get("page_id", ""), "template_data": {
+            "link": link, "message": c["primary_text"], "name": c["headline"],
+            "description": c.get("description") or "{{product.price}}",
+            "call_to_action": {"type": str(c["cta"]).upper()}, "multi_share_end_card": False}}
+        if spec.get("instagram_actor_id"):
+            story_c["instagram_user_id"] = spec["instagram_actor_id"]
+        payload_c: dict[str, Any] = {"name": c["name"], "object_story_spec": story_c,
+                                     "product_set_id": str(spec["catalog"]["product_set_id"])}
+        if c.get("url_tags"):
+            payload_c["url_tags"] = c["url_tags"]
+        return payload_c
     cta_value: dict[str, Any] = {"link": link}
     if c.get("lead_gen_form_id"):
         cta_value["lead_gen_form_id"] = str(c["lead_gen_form_id"])   # anuncio de formulario instantáneo
@@ -151,7 +164,7 @@ def create_from_spec(spec: dict, account: dict | None, client: MetaAdsClient, ve
             summary["adset_ids"][a["key"]] = client.create_adset(
                 act, build_adset_payload(spec, a, summary["campaign_id"]))["id"]
         for c in spec["creatives"]:
-            if not (c.get("image_hash") or c.get("image_url") or c.get("video_id")):
+            if c.get("format") != "CATALOG" and not (c.get("image_hash") or c.get("image_url") or c.get("video_id")):
                 summary["creatives_without_asset"].append(c["key"])
                 continue
             summary["creative_ids"][c["key"]] = client.create_creative(act, build_creative_payload(spec, c))["id"]

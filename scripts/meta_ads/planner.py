@@ -12,6 +12,8 @@ import math
 import re
 from typing import Any
 
+from .ecom_creative import ECOM_ANGLES, angles_available, catalog_creative, creatives_for_product
+from .ecommerce import EcomError, unit_economics
 from .hormozi import creatives_for, offer_audit
 
 EVENT_LADDER = {
@@ -63,11 +65,27 @@ def plan(brief: dict[str, Any], today: dt.date | None = None) -> dict[str, Any]:
     account_id?, pixel_id?, page_id?, concepts? (lista de ángulos)."""
     today = today or dt.date.today()
     btype = str(brief.get("business_type", "sales")).lower()
+    ecom = btype == "ecommerce"
+    if ecom:
+        btype = "sales"
     if btype not in OBJECTIVE:
-        raise PlanError("business_type debe ser 'sales' o 'leads'")
+        raise PlanError("business_type debe ser 'ecommerce', 'sales' o 'leads'")
     budget = _num(brief, "daily_budget", required=True, minimum=1)
     aov = _num(brief, "aov")
     margin = _num(brief, "gross_margin")
+    ue = None
+    if isinstance(brief.get("ecommerce"), dict):
+        # Ecommerce: margen de CONTRIBUCIÓN real sobre el valor que ve Meta (IVA, producto, envío, comisiones…)
+        try:
+            ue = unit_economics(brief["ecommerce"], aov)
+        except EcomError as e:
+            raise PlanError(f"Unidad económica: {e}") from None
+        if ue["contribution"] <= 0:
+            raise PlanError("Cada pedido pierde dinero antes de publicidad: " + " ".join(ue["warnings"]))
+        aov, margin = ue["aov"], ue["contribution_margin_pct"]
+        ecom = True
+        if not _num(brief, "target_cpa") and not _num(brief, "target_roas"):
+            brief = {**brief, "target_roas": ue["target_roas"]}
     if margin is not None and margin > 1:
         margin = margin / 100
     if margin is not None and not 0 < margin <= 1:
@@ -86,6 +104,8 @@ def plan(brief: dict[str, Any], today: dt.date | None = None) -> dict[str, Any]:
         else:
             raise PlanError("Necesito target_cpa, o aov + gross_margin, o aov + target_roas")
     breakeven_roas = round(1 / margin, 2) if margin else None
+    if ue:
+        target_cpa = round(min(target_cpa, ue["target_cpa"]) if _num(brief, "target_cpa") is None else target_cpa, 2)
     if btype == "sales" and not target_roas and breakeven_roas:
         target_roas = round(breakeven_roas * 1.3, 2)
     if cpa_max and target_cpa > cpa_max:
@@ -111,7 +131,31 @@ def plan(brief: dict[str, Any], today: dt.date | None = None) -> dict[str, Any]:
 
     # ---------------- Arquitectura
     has_history = bool(brief.get("has_history"))
-    concepts = [c for c in (brief.get("concepts") or ANGLES[:3]) if c in ANGLES] or ANGLES[:3]
+    product = brief.get("product_info") if isinstance(brief.get("product_info"), dict) else None
+    if ecom:
+        avail = angles_available(product) if product else ["DEMO", "PROBLEMA_SOLUCION", "COMPARATIVA", "OFERTA"]
+        allowed = ECOM_ANGLES + ANGLES
+        concepts = [c for c in (brief.get("concepts") or avail[:4]) if c in allowed] or avail[:3]
+    else:
+        concepts = [c for c in (brief.get("concepts") or ANGLES[:3]) if c in ANGLES] or ANGLES[:3]
+    # Catálogo dinámico (DPA) de retargeting: necesita tráfico previo. 15 % del presupuesto, mínimo ½ CPA/día.
+    cat = brief.get("catalog") if isinstance(brief.get("catalog"), dict) else {}
+    if not cat and isinstance(brief.get("ecommerce"), dict) and brief["ecommerce"].get("catalog_id"):
+        cat = {"catalog_id": brief["ecommerce"].get("catalog_id"),
+               "product_set_id": brief["ecommerce"].get("product_set_id")}
+    rtg_budget = 0.0
+    if ecom and cat.get("catalog_id") and cat.get("product_set_id"):
+        if has_history and budget * 0.15 >= target_cpa * 0.5:
+            rtg_budget = _floor2(budget * 0.15)
+        elif not has_history:
+            warnings.append("Catálogo dinámico (retargeting) pospuesto: sin tráfico previo no hay a quién reimpactar. "
+                            "Actívalo cuando la web tenga ≥ 1.000 visitas/semana.")
+        else:
+            warnings.append("Presupuesto insuficiente para retargeting de catálogo (15 % < ½ CPA): todo a prospección.")
+    elif ecom and has_history:
+        warnings.append("Sin catalog_id/product_set_id: añade el catálogo para retargeting dinámico (DPA), suele ser "
+                        "la campaña con mejor ROAS de una tienda.")
+    full_budget, budget = budget, _floor2(budget - rtg_budget)
     cpa_ev = target_cpa * EVENT_COST_FACTOR[chosen]
     max_test_adsets = int(budget // max(cpa_ev, 1e-9))
     campaigns: list[dict[str, Any]] = []
@@ -141,6 +185,10 @@ def plan(brief: dict[str, Any], today: dt.date | None = None) -> dict[str, Any]:
         if per < cpa_ev:
             warnings.append(f"Cada ad set de test tendría {per}/día < 1× CPA ({cpa_ev:.2f}); reduce conceptos")
 
+    budget = full_budget
+    if rtg_budget:
+        campaigns.append({"stage": "RTG", "budget_type": "ADSET", "daily_budget": rtg_budget, "catalog": True,
+                          "adsets": [{"concept": "CATALOGO", "daily_budget": rtg_budget, "ads": 1}]})
     total = round(sum(c["daily_budget"] for c in campaigns), 2)
     economics = {
         "aov": aov, "gross_margin": margin, "cpa_max": round(cpa_max, 2) if cpa_max else None,
@@ -149,6 +197,9 @@ def plan(brief: dict[str, Any], today: dt.date | None = None) -> dict[str, Any]:
         "expected_weekly_events": round(weekly_budget / cpa_ev, 1),
         "daily_budget": budget, "monthly_budget_estimate": round(budget * 30.4, 2),
     }
+    if ue:
+        economics["unit_economics"] = ue
+        economics["business_type"] = "ecommerce"
     if btype == "leads" and str(brief.get("lead_mode", "instant_form")) == "instant_form":
         economics["lead_mode"] = "instant_form"
         if not brief.get("lead_gen_form_id"):
@@ -156,7 +207,8 @@ def plan(brief: dict[str, Any], today: dt.date | None = None) -> dict[str, Any]:
                             "templates/formulario-leads.md) y añade su ID; hasta entonces el spec queda BLOQUEADO.")
         if not brief.get("page_id"):
             warnings.append("Falta page_id: obligatorio para anuncios de formulario instantáneo.")
-    specs = [_spec_for(brief, btype, c, economics, c["daily_budget"], today) for c in campaigns]
+    specs = [_catalog_spec(brief, c, economics, cat, today) if c.get("catalog") else
+             _spec_for(brief, btype, c, economics, c["daily_budget"], today, ecom) for c in campaigns]
     if total > budget + 1e-9:  # no usar assert: se elimina con python -O
         raise PlanError(f"Error interno: el reparto ({total}) supera el presupuesto ({budget})")
     offer = brief.get("offer") if isinstance(brief.get("offer"), dict) else None
@@ -169,7 +221,8 @@ def plan(brief: dict[str, Any], today: dt.date | None = None) -> dict[str, Any]:
             ]}
 
 
-def _spec_for(brief: dict, btype: str, camp: dict, eco: dict, approved_total: float, today: dt.date) -> dict:
+def _spec_for(brief: dict, btype: str, camp: dict, eco: dict, approved_total: float, today: dt.date,
+              ecom: bool = False) -> dict:
     date = today.strftime("%Y%m%d")
     market = _slug(brief.get("country", "ES"), 2)
     product = _slug(brief.get("product", "PRODUCTO"), 12)
@@ -190,6 +243,8 @@ def _spec_for(brief: dict, btype: str, camp: dict, eco: dict, approved_total: fl
     form_id = str(brief.get("lead_gen_form_id") or "") or None
     offer = brief.get("offer") if isinstance(brief.get("offer"), dict) and brief["offer"].get("dream_outcome") else None
     concepts = [c for c in (brief.get("concepts") or []) if c in ANGLES]
+    product = brief.get("product_info") if ecom and isinstance(brief.get("product_info"), dict) else None
+    angle_pool = ECOM_ANGLES + ANGLES if ecom else ANGLES
     adsets, creatives, ads = [], [], []
     for i, a in enumerate(camp["adsets"]):
         key = f"as{i + 1}_{a['concept'].lower()}"
@@ -208,7 +263,19 @@ def _spec_for(brief: dict, btype: str, camp: dict, eco: dict, approved_total: fl
             adset["daily_budget"] = a["daily_budget"]
             adset["bid_strategy"] = "LOWEST_COST_WITHOUT_CAP"
         adsets.append(adset)
-        angle = a["concept"] if a["concept"] in ANGLES else ANGLES[i % len(ANGLES)]
+        angle = a["concept"] if a["concept"] in angle_pool else angle_pool[i % len(angle_pool)]
+        if product:
+            # Creatividades de producto con datos reales de la ficha (ángulos sin datos se descartan)
+            p_angles = [angle] if a["concept"] in angle_pool else (angles_available(product)[:4] or [angle])
+            per = max(1, math.ceil(a["ads"] / len(p_angles)))
+            gen = creatives_for_product(product, p_angles, per, link, DEFAULT_CTA[btype], prefix=f"c{i + 1}_")
+            for j, c in enumerate(gen[: a["ads"]]):
+                c["key"] = f"c{i + 1}_{j + 1}"
+                creatives.append(c)
+                ads.append({"name": f"AD_{c['angle']}_H{j + 1}", "adset_key": key, "creative_key": c["key"],
+                            "status": "PAUSED"})
+            if gen:
+                continue
         if offer:
             # Copies reales con la metodología de oferta (Hook → Retain → Reward); varios hooks por concepto
             angles = [angle] if a["concept"] in ANGLES else (concepts or [angle])
@@ -243,4 +310,43 @@ def _spec_for(brief: dict, btype: str, camp: dict, eco: dict, approved_total: fl
         "kpi": {"type": "ROAS" if btype == "sales" and brief.get("kpi_type") == "ROAS" else "CPA",
                 "target_cpa": eco["target_cpa"], "target_roas": eco["target_roas"]},
         "campaign": campaign, "adsets": adsets, "creatives": creatives, "ads": ads,
+    }
+
+
+def _catalog_spec(brief: dict, camp: dict, eco: dict, cat: dict, today: dt.date) -> dict:
+    """Retargeting de catálogo dinámico (DPA): visitantes y carritos de 14 días, excluyendo compradores de 14 días."""
+    date = today.strftime("%Y%m%d")
+    market = _slug(brief.get("country", "ES"), 2)
+    country = str(brief.get("country", "ES")).upper()[:2]
+    link = str(brief.get("link", "https://"))
+    ps = str(cat["product_set_id"])
+    days14 = 14 * 86400
+    adset = {
+        "key": "as1_catalogo", "name": f"RTG_{market}_DPA_VISITA-CARRITO-14D_{date}", "status": "PAUSED",
+        "stage": "RTG", "optimization_goal": "OFFSITE_CONVERSIONS", "billing_event": "IMPRESSIONS",
+        "promoted_object": {"product_set_id": ps, "custom_event_type": "PURCHASE"},
+        "daily_budget": camp["daily_budget"], "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+        "targeting": {"geo_locations": {"countries": [country]}, "age_min": 18,
+                      "product_audience_specs": [{
+                          "product_set_id": ps,
+                          "inclusions": [{"retention_seconds": days14, "rule": {"event": {"eq": "ViewContent"}}},
+                                         {"retention_seconds": days14, "rule": {"event": {"eq": "AddToCart"}}}],
+                          "exclusions": [{"retention_seconds": days14, "rule": {"event": {"eq": "Purchase"}}}]}]},
+    }
+    product = brief.get("product_info") if isinstance(brief.get("product_info"), dict) else None
+    cr = catalog_creative(product, link)
+    return {
+        "meta": {"brief_ref": brief.get("product", ""), "currency": brief.get("currency", "EUR"),
+                 "approved_budget_daily": camp["daily_budget"],
+                 "notes": "Retargeting de catálogo dinámico (DPA) generado por planner. Revisa el conjunto de productos "
+                          "(solo en stock) y la ventana de 14 días."},
+        "account_id": brief.get("account_id", "act_0"), "page_id": brief.get("page_id", ""),
+        "instagram_actor_id": brief.get("instagram_actor_id", ""), "pixel_id": str(brief.get("pixel_id", "")),
+        "catalog": {"catalog_id": str(cat["catalog_id"]), "product_set_id": ps},
+        "kpi": {"type": "ROAS", "target_cpa": eco["target_cpa"], "target_roas": eco["target_roas"]},
+        "campaign": {"name": f"SALES_RTG_{market}_CATALOGO_{date}", "objective": "OUTCOME_SALES", "status": "PAUSED",
+                     "special_ad_categories": [], "buying_type": "AUCTION",
+                     "promoted_object": {"product_catalog_id": str(cat["catalog_id"])}},
+        "adsets": [adset], "creatives": [cr],
+        "ads": [{"name": "AD_CATALOGO_DPA_1", "adset_key": "as1_catalogo", "creative_key": cr["key"], "status": "PAUSED"}],
     }

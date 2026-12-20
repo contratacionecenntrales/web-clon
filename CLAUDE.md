@@ -53,9 +53,11 @@ poner algo en `ACTIVE`, y pide confirmación para cambios de presupuesto/puja. *
 | 3 · Analista de Datos / Command Center | `meta-analyst.md` | Leer insights reales vía MCP, métricas, fatiga, diagnóstico |
 | 4 · Auditor de Seguridad, Políticas y Calidad | `meta-auditor.md` | Revisión obligatoria antes de cualquier creación en `PAUSED` |
 | 5 · Oferta y Captación de Leads (marcos de Hormozi) | `meta-offer-leads.md` | Oferta, imán de leads, formulario, hooks, calidad de leads (CRM) |
+| 6 · Director de Growth Ecommerce | `meta-ecommerce.md` | Tiendas online: margen real, ROAS de equilibrio, verdad de caja (MER, nc-CAC), productos héroe, ofertas, escalado, calendario |
 
 Orquestación típica: **Oferta (5) → Estratega (1) → Creativo (2) → Auditor (4) → (resumen al humano) → creación en PAUSED**.
 Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que iterar)**.
+Para tiendas online: **Ecommerce (6) → Analista (3) → Estratega (1) → Creativo (2) → Auditor (4)**.
 
 ## 2. Workflows / comandos (`.claude/commands/` → `workflows/`)
 
@@ -65,6 +67,7 @@ Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que it
 | `/auditoria` | `workflows/B-auditoria-rendimiento.md` | Reporte de rendimiento con ganadores/perdedores y acciones |
 | `/command-center` | `workflows/C-command-center.md` | Dashboard HTML diario (`reports/`) con datos reales |
 | `/autopiloto` | `workflows/D-autopiloto-diario.md` | Ciclo diario: pausar perdedores, crear pruebas en pausa, proponer escalados |
+| `/ecommerce` | `workflows/E-ecommerce-growth.md` | Tienda online: economía real, verdad de caja, productos, ofertas, escalado, calendario y campañas en PAUSED |
 
 ## 3. Herramientas deterministas (úsalas en lugar de calcular a mano)
 
@@ -80,6 +83,7 @@ Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que it
 | Creación en PAUSED por Marketing API | `python3 scripts/metaads.py create specs/X.json` (dry-run) → `--execute` solo tras «OK, crea en pausa» |
 | Leads: formularios, calidad por anuncio con el CRM | `python3 scripts/metaads.py leads fetch --form ID --statuses crm.csv` (PII solo en `data/leads/`; nunca la muestres) |
 | Calidad de leads → Meta (Conversions API) | `python3 scripts/metaads.py leads capi …` (dry-run) → `--execute` solo con aprobación explícita |
+| Ecommerce: margen real, ofertas, escalado, tienda, calendario, creatividades de producto | `python3 scripts/metaads.py ecommerce economics\|offers\|scale\|store\|calendar\|creatives` · `report … --orders pedidos.csv` · `demo --ecommerce` |
 | Multicliente | `python3 scripts/metaads.py clients` · `--client NOMBRE` en cualquier comando (`docs/multicliente.md`) |
 | Assets | `image_path` (carpeta `assets/`) y `video_file_url` (https) en el spec: se suben al crear, antes de la campaña |
 | App web para el humano | `python3 scripts/metaads.py serve` (el humano crea con la frase `CREAR EN PAUSA`; tú no llames a `/api/create`) |
@@ -90,6 +94,7 @@ Para reportes: **Analista → Estratega (decisiones) → Creativo (si hay que it
 - Objetivos de la cuenta: `config/account.json` (copiar de `config/account.example.json`).
 - Definiciones y fórmulas de métricas: `docs/metricas.md`.
 - Plantillas: `templates/` (brief, matriz de testing, criterios de decisión, checklist pre-lanzamiento, spec JSON).
+- Ecommerce (fórmulas, export de pedidos, catálogo DPA, escalado): `docs/ecommerce.md`.
 - Leads y Conversions API: `docs/leads-capi.md`. Multicliente: `docs/multicliente.md`.
 - Conexión MCP: `docs/setup-meta-mcp.md`. Fallback Marketing API: `docs/fallback-marketing-api.md`. App: `docs/app-web.md`.
 

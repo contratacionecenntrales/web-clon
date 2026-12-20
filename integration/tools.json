@@ -336,6 +336,13 @@
         },
         "save_report": {
           "type": "boolean"
+        },
+        "orders": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "description": "Opcional (tiendas online): export de pedidos de Shopify/WooCommerce (CSV en texto) o lista JSON de pedidos, con ≥ 60 días de histórico previo. Añade la verdad de caja (MER, nc-CAC, beneficio tras publicidad, productos héroe) y frena escalados si la tienda pierde dinero."
         }
       },
       "required": [
@@ -362,6 +369,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100
+        },
+        "orders": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "description": "Opcional (tiendas online): export de pedidos de Shopify/WooCommerce (CSV en texto) o lista JSON de pedidos, con ≥ 60 días de histórico previo. Añade la verdad de caja (MER, nc-CAC, beneficio tras publicidad, productos héroe) y frena escalados si la tienda pierde dinero."
         }
       },
       "additionalProperties": false
@@ -436,6 +450,13 @@
             }
           ],
           "description": "Resultados del CRM por anuncio (opcional)"
+        },
+        "orders": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "description": "Opcional (tiendas online): export de pedidos de Shopify/WooCommerce (CSV en texto) o lista JSON de pedidos, con ≥ 60 días de histórico previo. Añade la verdad de caja (MER, nc-CAC, beneficio tras publicidad, productos héroe) y frena escalados si la tienda pierde dinero."
         }
       },
       "additionalProperties": false
@@ -628,6 +649,133 @@
       "required": [
         "statuses"
       ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "meta_ads_ecommerce_economics",
+    "description": "Economía real de una tienda online: cascada del pedido (IVA, producto, envío, pasarela, preparación, devoluciones) → contribución, ROAS y CPA de EQUILIBRIO y OBJETIVO (con LTV); laboratorio de ofertas (qué descuento/pack/envío gratis deja más y el descuento máximo con el ROAS actual) y plan de escalado rápido con disciplina de margen (curva de rendimientos decrecientes, techo rentable, calendario +20 %/48 h). Cálculo puro, sin escritura. Úsala ANTES de fijar el ROAS objetivo o subir presupuesto.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "ecommerce": {
+          "type": "object",
+          "description": "Costes de la tienda (sobrescriben a account.ecommerce solo para este cálculo): aov, prices_include_vat, vat_rate, cogs_pct o cogs_per_order, shipping_charged, shipping_cost, payment_fee_pct, payment_fee_fixed, fulfilment_cost, return_rate, return_cost, repeat_orders_12m, profit_share_target, monthly_revenue_goal"
+        },
+        "current_roas": {
+          "type": "number",
+          "description": "ROAS actual de Meta (para el descuento máximo y el escalado)"
+        },
+        "current_daily_spend": {
+          "type": "number",
+          "description": "Gasto diario actual (para el plan de escalado)"
+        },
+        "monthly_revenue_goal": {
+          "type": "number"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "growth",
+            "profit"
+          ],
+          "description": "growth = máximo volumen con margen mínimo (por defecto); profit = beneficio máximo"
+        },
+        "elasticity": {
+          "type": "number",
+          "description": "Elasticidad medida (advanced.elasticity del análisis), si es concluyente"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "meta_ads_store_analysis",
+    "description": "Verdad de la tienda desde el export de pedidos (Shopify/WooCommerce/JSON): pedidos, ingresos netos, clientes nuevos vs. recurrentes, MER, nc-CAC, beneficio tras publicidad, cuánto se atribuye Meta frente a la caja real; roles de producto (HÉROE, PUERTA DE ENTRADA, UPSELL/PACK, VOLUMEN SIN MARGEN, COLA) con qué hacer en Meta; y calendario comercial con tareas de preparación. Solo lectura; los emails se anonimizan con hash y no se devuelven.",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "orders"
+      ],
+      "properties": {
+        "orders": {
+          "type": [
+            "string",
+            "array"
+          ],
+          "description": "Opcional (tiendas online): export de pedidos de Shopify/WooCommerce (CSV en texto) o lista JSON de pedidos, con ≥ 60 días de histórico previo. Añade la verdad de caja (MER, nc-CAC, beneficio tras publicidad, productos héroe) y frena escalados si la tienda pierde dinero."
+        },
+        "since": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+        },
+        "until": {
+          "type": "string",
+          "description": "YYYY-MM-DD"
+        },
+        "meta_spend": {
+          "type": "number",
+          "description": "Gasto en Meta del periodo"
+        },
+        "meta_revenue": {
+          "type": "number",
+          "description": "Ingresos que atribuye Meta en el periodo"
+        },
+        "meta_purchases": {
+          "type": "number"
+        },
+        "ecommerce": {
+          "type": "object",
+          "description": "Costes de la tienda (sobrescriben a account.ecommerce solo para este cálculo): aov, prices_include_vat, vat_rate, cogs_pct o cogs_per_order, shipping_charged, shipping_cost, payment_fee_pct, payment_fee_fixed, fulfilment_cost, return_rate, return_cost, repeat_orders_12m, profit_share_target, monthly_revenue_goal"
+        },
+        "country": {
+          "type": "string",
+          "description": "ES, MX… (calendario)"
+        },
+        "calendar_days": {
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 365
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "meta_ads_product_creatives",
+    "description": "Genera creatividades de producto listas para el spec (hook, texto, titular, descripción, CTA SHOP_NOW, UTM y guion o brief de imagen) por ángulos que venden en ecommerce: DEMO, PROBLEMA_SOLUCION, RESENAS, COMPARATIVA, UNBOXING, OFERTA, REGALO, FUNDADOR, ESCASEZ. Solo usa datos REALES de la ficha (sin reseñas no hay ángulo de reseñas) y descarta textos con riesgo de política. No publica nada.",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "product",
+        "link"
+      ],
+      "properties": {
+        "product": {
+          "type": "object",
+          "description": "Ficha: name*, benefit*, audience, differentiator, price, offer, guarantee, proof{rating,reviews,units_sold,quote,press}, founder_reason, scarcity, gift (plantilla templates/producto-ecommerce.json)"
+        },
+        "angles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "per_angle": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "link": {
+          "type": "string",
+          "description": "URL https:// de la ficha de producto"
+        }
+      },
       "additionalProperties": false
     }
   }

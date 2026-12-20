@@ -14,6 +14,8 @@
   python3 scripts/metaads.py approvals [list|approve ID --by X|reject ID --by X|history]   Bandeja de aprobaciones
   python3 scripts/metaads.py leads forms|fetch|capi         Leads: formularios, calidad por anuncio con el CRM, envío a CAPI
   python3 scripts/metaads.py clients                         Clientes de la agencia (config/clients/*.json)
+  python3 scripts/metaads.py ecommerce economics|offers|scale|store|calendar|creatives   Crecimiento ecommerce
+  python3 scripts/metaads.py demo --ecommerce                Tienda ficticia: verdad de caja, productos, escalado
   python3 scripts/metaads.py sample                          Regenera data/sample/
 
   Multicliente: añade --client NOMBRE a cualquier comando (cuenta, estado, datos e informes aislados).
@@ -143,6 +145,8 @@ def cmd_autopilot(argv: list[str]) -> int:
     ap.add_argument("--daily")
     ap.add_argument("--breakdown", action="append")
     ap.add_argument("--crm")
+    ap.add_argument("--orders", help="Pedidos de la tienda (CSV Shopify/WooCommerce o JSON): bloquea escalados si la "
+                                     "tienda pierde dinero de verdad")
     ap.add_argument("--last", type=int, default=7)
     ap.add_argument("--execute", action="store_true")
     ap.add_argument("--out", default=None)
@@ -171,7 +175,11 @@ def cmd_autopilot(argv: list[str]) -> int:
             load = lambda k: json.loads(Path(paths[k]).read_text(encoding="utf-8")) if k in paths else None  # noqa: E731
             cur, prev, daily, bd = load("current"), load("previous"), load("daily"), load("breakdown")
         crm = load_crm_any(Path(a.crm).read_text(encoding="utf-8-sig")) if a.crm else None
-        rep = build_report(cur or [], prev, acc, out, daily, breakdown=bd, crm=crm, tag="autopilot")
+        orders = None
+        if a.orders:
+            from meta_ads.ecommerce import load_orders
+            orders = load_orders(Path(a.orders).read_text(encoding="utf-8-sig"))
+        rep = build_report(cur or [], prev, acc, out, daily, breakdown=bd, crm=crm, tag="autopilot", orders=orders)
         if a.execute:
             client = MetaAdsClient(dry_run=False)
         from meta_ads.state import StateStore
@@ -388,6 +396,131 @@ def cmd_leads(argv: list[str]) -> int:
         return 2
 
 
+def cmd_ecommerce(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads ecommerce", description=(
+        "Crecimiento ecommerce. economics: margen real por pedido y ROAS de equilibrio · offers: qué oferta deja más · "
+        "scale: plan de escalado rápido y rentable · store: verdad de la tienda y productos desde el export de "
+        "pedidos · calendar: fechas comerciales y preparación · creatives: anuncios de producto desde una ficha"))
+    ap.add_argument("action", choices=["economics", "offers", "scale", "store", "calendar", "creatives"])
+    ap.add_argument("file", nargs="?", help="creatives: ficha de producto (JSON) · store: export de pedidos")
+    ap.add_argument("--account", help="Config de cuenta con la sección ecommerce (por defecto la de la cuenta)")
+    ap.add_argument("--roas", type=float, help="ROAS actual de Meta (offers/scale)")
+    ap.add_argument("--spend", type=float, help="scale: gasto diario actual · store: gasto Meta del periodo")
+    ap.add_argument("--meta-revenue", type=float, help="store: ingresos que atribuye Meta en el periodo")
+    ap.add_argument("--goal-month", type=float, help="scale: objetivo de facturación mensual")
+    ap.add_argument("--mode", choices=["growth", "profit"], default="growth", help="scale: volumen con margen o beneficio máximo")
+    ap.add_argument("--elasticity", type=float, help="scale: elasticidad medida (informe → métricas avanzadas)")
+    ap.add_argument("--since")
+    ap.add_argument("--until")
+    ap.add_argument("--days", type=int, default=120, help="calendar: días hacia delante")
+    ap.add_argument("--country", help="calendar: país (ES, MX…)")
+    ap.add_argument("--angles", help="creatives: ángulos separados por comas (por defecto los que tengan datos)")
+    ap.add_argument("--per", type=int, default=2, help="creatives: hooks por ángulo")
+    ap.add_argument("--link", help="creatives: URL de destino")
+    ap.add_argument("--json", action="store_true", help="Salida JSON completa")
+    a = ap.parse_args(argv)
+    from meta_ads import config
+    from meta_ads import ecommerce as E
+    from meta_ads.ecom_creative import creatives_for_product
+
+    def show(obj: object) -> None:
+        print(json.dumps(obj, ensure_ascii=False, indent=2, default=str))
+
+    try:
+        acc = config.load_account(a.account)
+        e = acc.get("ecommerce") if isinstance(acc.get("ecommerce"), dict) else None
+        need_e = a.action in ("economics", "offers", "scale")
+        if need_e and not e:
+            raise ValueError("Falta la sección 'ecommerce' en la config de cuenta (ver config/account.example.json)")
+        if a.action == "economics":
+            ue = E.unit_economics(e)
+            if a.json:
+                show(ue)
+                return 0
+            for w in ue["waterfall"]:
+                print(f"{w['concept']:40} {w['value']:>10.2f}")
+            print(f"\nROAS de equilibrio {ue.get('breakeven_roas')} · ROAS objetivo {ue.get('target_roas')} · CPA máximo "
+                  f"{ue.get('breakeven_cpa')} · CPA objetivo {ue.get('target_cpa')} · ROAS 1.er pedido con LTV "
+                  f"{ue.get('ltv_breakeven_roas_first_order')}")
+            for x in ue["warnings"] + ue["assumptions"]:
+                print("·", x)
+            return 0
+        if a.action == "offers":
+            of = E.offer_lab(e, a.roas)
+            if a.json:
+                show(of)
+                return 0
+            print(f"{'Oferta':34} {'Pedido':>8} {'Contrib.':>9} {'ROAS eq.':>9} {'Pedidos extra':>14}")
+            for o in of["offers"]:
+                extra = "—" if o["extra_orders_needed"] is None else f"{o['extra_orders_needed']:+.0%}"
+                print(f"{o['offer'][:34]:34} {o['aov']:8.2f} {o['contribution']:9.2f} {o['breakeven_roas'] or 0:9.2f} {extra:>14}")
+            print("\n" + of["recommendation"])
+            if "max_discount_at_current_roas" in of:
+                print(f"Descuento máximo con ROAS {a.roas}: {of['max_discount_at_current_roas']:.1%} ({of['max_discount_note']})")
+            return 0
+        if a.action == "scale":
+            if not (a.spend and a.roas):
+                raise ValueError("scale necesita --spend (gasto diario actual) y --roas (ROAS actual de Meta)")
+            ue = E.unit_economics(e)
+            goal = a.goal_month or e.get("monthly_revenue_goal")
+            sp = E.scale_plan(a.spend, a.roas, ue["contribution_margin_pct"], float(goal) / 30.4 if goal else None,
+                              a.elasticity, mode=a.mode)
+            if a.json:
+                show(sp)
+                return 0
+            print(f"Veredicto: {sp['verdict']} · objetivo {sp.get('target_daily_spend', '—')}/día · óptimo de beneficio "
+                  f"{sp['optimal']['daily_spend']}/día · techo {sp['ceiling']['daily_spend']}/día")
+            for st in sp.get("schedule", []):
+                print(f"  día {st['day']:>3}: {st['daily_spend']:>9.2f}/día · ROAS esperado {st['expected_roas']} · {st['move']}")
+            for x in sp["warnings"] + sp.get("rules", []) + sp["assumptions"]:
+                print("·", x)
+            return 0
+        if a.action == "store":
+            if not a.file:
+                raise ValueError("store necesita el export de pedidos: metaads ecommerce store pedidos.csv")
+            orders = E.load_orders(Path(a.file).read_text(encoding="utf-8-sig"))
+            ue = E.unit_economics(e) if e else None
+            sm = E.store_metrics(orders, a.since, a.until, a.spend, a.meta_revenue, None, ue,
+                                 (e or {}).get("other_channels_share"))
+            pr = E.products(orders, a.since, a.until, (e or {}).get("sku_cogs"))
+            if a.json:
+                show({"store": sm, "products": pr})
+                return 0
+            print(f"{sm['period']['since']} → {sm['period']['until']} · {sm['orders']} pedidos · ingresos netos "
+                  f"{sm['net_revenue']:.2f} · pedido medio {sm['aov']} · clientes nuevos {sm['new_customers']}"
+                  + (f" · MER {sm['mer']} · nc-CAC {sm['nc_cac']} · beneficio tras publicidad "
+                     f"{sm.get('contribution_after_ads', '—')}" if sm.get("mer") else ""))
+            for i in sm["insights"]:
+                print(f"  [{ {'critical': 'CRÍTICO', 'warning': 'AVISO', 'good': 'BIEN'}.get(i['level'], i['level'])}] {i['text']}")
+            print(f"\n{'Producto':28} {'Rol':18} {'Ingresos':>10} {'%':>6} {'Recompra':>9}  Qué hacer")
+            for p in pr["products"][:15]:
+                rr = "—" if p["entry_repeat_rate"] is None else f"{p['entry_repeat_rate']:.0%}"
+                print(f"{p['product'][:28]:28} {p['role'][:18]:18} {p['revenue']:10.2f} {p['revenue_share']:6.1%} "
+                      f"{rr:>9}  {p['action']}")
+            return 0
+        if a.action == "calendar":
+            cal = E.promo_calendar(None, a.days, a.country or str(acc.get("country") or "ES"))
+            if a.json:
+                show(cal)
+                return 0
+            for c in cal:
+                print(f"\n{c['date']} · {c['event']} · faltan {c['days_left']} días")
+                for t in c["tasks"]:
+                    print(f"   {'ATRASADO ' if t['overdue'] else ''}{t['date']}: {t['task']}")
+            return 0
+        # creatives
+        if not a.file:
+            raise ValueError("creatives necesita la ficha del producto: metaads ecommerce creatives producto.json")
+        product = config.load_json(a.file, "ficha de producto")
+        angles = [x.strip().upper() for x in a.angles.split(",")] if a.angles else None
+        cs = creatives_for_product(product, angles, max(1, min(a.per, 5)), a.link or product.get("link") or "https://")
+        show(cs)
+        return 0
+    except (ValueError, OSError) as ex:
+        print(f"ERROR: {ex}", file=sys.stderr)
+        return 2
+
+
 def cmd_clients(_: list[str]) -> int:
     from meta_ads import config
     names = config.list_clients()
@@ -422,6 +555,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_doctor(rest)
     if cmd == "clients":
         return cmd_clients(rest)
+    if cmd == "ecommerce":
+        return cmd_ecommerce(rest)
     if cmd == "leads":
         return cmd_leads(rest)
     if cmd == "serve":

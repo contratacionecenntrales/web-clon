@@ -80,6 +80,12 @@ def check_account(data: Any) -> list[str]:
     if "autopilot" in data:
         from .autopilot import validate_settings
         out += validate_settings(data.get("autopilot"))
+    if data.get("ecommerce") is not None:
+        from .ecommerce import check_ecommerce
+        out += [f"ecommerce: {x}" for x in check_ecommerce(data.get("ecommerce"))]
+    country = data.get("country")
+    if country is not None and not re.fullmatch(r"[A-Z]{2}", str(country)):
+        out.append("country debe ser un código ISO de 2 letras en mayúsculas (ES, MX…)")
     tz = data.get("timezone")
     if tz:
         try:

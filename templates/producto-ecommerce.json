@@ -1,0 +1,15 @@
+{
+  "_doc": "Ficha de producto para generar creatividades (metaads ecommerce creatives templates/producto-ecommerce.json). Solo datos REALES: sin reseñas no hay ángulo de reseñas; sin escasez verificable no hay ángulo de escasez. Sin promesas médicas ni atributos personales («¿tienes dolor de espalda?» está prohibido; «quien pasa horas sentado» vale).",
+  "name": "Soporte lumbar Pro",
+  "benefit": "trabajar sentado con la espalda recta y sin cambiar de silla",
+  "audience": "quien pasa horas frente al ordenador",
+  "differentiator": "espuma viscoelástica que se adapta a cualquier silla en 10 segundos",
+  "price": 49.9,
+  "offer": "Envío gratis desde 50 €",
+  "guarantee": "30 días de prueba",
+  "proof": {"rating": 4.8, "reviews": 1240, "units_sold": 20000, "quote": "Lo uso 8 horas al día y ya no me imagino sin él"},
+  "founder_reason": "lo diseñamos después de años teletrabajando en sillas que no estaban pensadas para eso",
+  "scarcity": "",
+  "gift": true,
+  "link": "https://ejemplo.com/products/soporte-lumbar-pro"
+}

@@ -5,6 +5,7 @@
   "account_name": "Cuenta de ejemplo",
   "currency": "EUR",
   "timezone": "Europe/Madrid",
+  "country": "ES",
   "page_id": "000000000000000",
   "instagram_actor_id": "000000000000000",
   "pixel_id": "000000000000000",
@@ -52,5 +53,27 @@
     "proof": "",
     "guarantee": "",
     "lead_magnet": ""
+  },
+  "ecommerce": {
+    "_doc": "Solo tiendas online (Shopify/WooCommerce…). Con esto el sistema calcula el margen REAL por pedido y el ROAS de equilibrio, bloquea escalados que pierden dinero y activa el panel Ecommerce. Borra la sección si no vendes online. Ver docs/ecommerce.md",
+    "platform": "shopify",
+    "aov": 62,
+    "prices_include_vat": true,
+    "vat_rate": 0.21,
+    "cogs_pct": 0.3,
+    "shipping_charged": 1.5,
+    "shipping_cost": 4.9,
+    "payment_fee_pct": 0.019,
+    "payment_fee_fixed": 0.25,
+    "fulfilment_cost": 1.8,
+    "return_rate": 0.05,
+    "return_cost": 6,
+    "repeat_orders_12m": 1.35,
+    "profit_share_target": 0.35,
+    "monthly_revenue_goal": 60000,
+    "other_channels_share": 0.3,
+    "catalog_id": "",
+    "product_set_id": "",
+    "sku_cogs": {}
   }
 }

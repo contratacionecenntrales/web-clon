@@ -1,0 +1,41 @@
+{
+  "_doc": "Brief de tienda online → metaads plan templates/brief-ecommerce.json --out specs/. Los costes salen de tu Shopify/WooCommerce y tu logística; con ellos el sistema calcula el ROAS de equilibrio real (no el que 'se suele usar'). Todo se genera EN PAUSA.",
+  "business_type": "ecommerce",
+  "daily_budget": 400,
+  "has_history": true,
+  "weekly_conversions_hist": 120,
+  "country": "ES",
+  "currency": "EUR",
+  "product": "Soporte lumbar",
+  "link": "https://ejemplo.com/products/soporte-lumbar-pro",
+  "account_id": "act_0000000000",
+  "pixel_id": "000000000000000",
+  "page_id": "000000000000000",
+  "ecommerce": {
+    "aov": 62,
+    "prices_include_vat": true,
+    "vat_rate": 0.21,
+    "cogs_pct": 0.30,
+    "shipping_charged": 1.5,
+    "shipping_cost": 4.9,
+    "payment_fee_pct": 0.019,
+    "payment_fee_fixed": 0.25,
+    "fulfilment_cost": 1.8,
+    "return_rate": 0.05,
+    "return_cost": 6,
+    "repeat_orders_12m": 1.35,
+    "profit_share_target": 0.35
+  },
+  "catalog": {"catalog_id": "000000000000001", "product_set_id": "000000000000002"},
+  "product_info": {
+    "name": "Soporte lumbar Pro",
+    "benefit": "trabajar sentado con la espalda recta y sin cambiar de silla",
+    "audience": "quien pasa horas frente al ordenador",
+    "differentiator": "espuma viscoelástica que se adapta a cualquier silla en 10 segundos",
+    "price": 49.9,
+    "offer": "Envío gratis desde 50 €",
+    "guarantee": "30 días de prueba",
+    "proof": {"rating": 4.8, "reviews": 1240},
+    "gift": true
+  }
+}

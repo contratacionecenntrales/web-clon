@@ -173,6 +173,15 @@ def plan_actions(analysis: dict[str, Any], account: dict[str, Any], today: dt.da
     by_adset: dict[str, list[dict]] = defaultdict(list)
     for i in (x for x in items if x["decision"] == SCALE):
         by_adset[i.get("adset_id") or i.get("adset_name") or i["id"]].append(i)
+    store = (analysis.get("growth") or {}).get("store") or {}
+    scale_plan = (analysis.get("growth") or {}).get("scale") or {}
+    store_block = None
+    if store.get("profitable") is False:
+        store_block = (f"La tienda pierde dinero tras publicidad (MER {store.get('mer')}): no se proponen subidas "
+                       "de gasto hasta volver a beneficio, aunque Meta muestre buen ROAS")
+    elif (store.get("meta_attribution_share") or 0) > 1:
+        store_block = ("Meta se atribuye más ventas de las que registra la tienda: escalado en espera hasta revisar "
+                       "la medición (píxel/CAPI)")
     for adset_key, winners in by_adset.items():
         names = ", ".join(w["name"] for w in winners)
         base = {"type": "SCALE", "mode": "PROPUESTA", "adset_id": adset_key, "adset": winners[0].get("adset_name"),
@@ -181,6 +190,12 @@ def plan_actions(analysis: dict[str, Any], account: dict[str, Any], today: dt.da
                             "presupuesto de campaña, súbelo en la campaña), o graduar los ganadores a la campaña de escalado",
                 "reason": " | ".join("; ".join(w["reasons"]) for w in winners),
                 "why": "Aumentar gasto requiere aprobación humana"}
+        if store_block:
+            actions.append({**base, "mode": "OMITIDA", "why": store_block})
+            continue
+        if scale_plan.get("verdict") in ("REDUCIR", "NO ESCALAR"):
+            base["why"] += (f" · Aviso ecommerce: el plan de escalado de la cuenta dice {scale_plan['verdict']}; "
+                            "sube este ad set solo si compensas recortando perdedores")
         last = state.last_approved("SCALE", adset_key) if state is not None else None
         if last:
             hours = (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(last)).total_seconds() / 3600

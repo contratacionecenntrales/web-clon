@@ -58,6 +58,14 @@ def analyze(current_raw: list[dict], previous_raw: list[dict] | None, account: d
         raise ValueError("No hay filas de insights en el periodo actual")
     event = account.get("conversion_event") or "purchase"
     kpi = dict(account.get("kpi") or {})
+    from .ecommerce import account_economics
+    ecom = account_economics(account)
+    if ecom and ecom.get("breakeven_roas"):
+        # Ecommerce sin objetivo explícito: objetivo = ROAS que deja el beneficio deseado; equilibrio = real
+        if not kpi.get("target_cpa") and not kpi.get("target_roas"):
+            kpi.update(type="ROAS", target_roas=ecom["target_roas"])
+        kpi.setdefault("breakeven_roas", ecom["breakeven_roas"])
+        kpi.setdefault("aov", ecom["aov"])
     cur_rows = [normalize(r, event) for r in current_raw]
     prev_rows = [normalize(r, event) for r in (previous_raw or [])]
 
@@ -180,6 +188,7 @@ def analyze(current_raw: list[dict], previous_raw: list[dict] | None, account: d
         "level": level,
         "account": {k: account.get(k) for k in ("account_name", "ad_account_id", "currency", "conversion_event")},
         "kpi_target": kpi,
+        "ecommerce": ecom,
         "reference_cpa": ref_cpa,
         "reference_cpa_is_implied": bool(ref_cpa) and not float(kpi.get("target_cpa") or 0),
         "period": period,
