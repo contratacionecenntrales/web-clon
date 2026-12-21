@@ -286,6 +286,9 @@ class LiftTests(unittest.TestCase):
         self.assertIn("aprobación", d["approval_required"])
         with self.assertRaises(E.EcomError):
             E.lift_test_design(200, 3)
+        xmas = E.lift_test_design(200, 0.3, start=dt.date(2026, 12, 22))
+        self.assertTrue(any(w.startswith("La prueba coincide con «Navidad y Reyes") for w in xmas["warnings"]))
+        self.assertFalse(E.lift_test_design(200, 0.3, start=dt.date(2026, 3, 2))["warnings"])
 
     def test_daily_spend_loaders(self):
         csv_text = "Día;Importe gastado (EUR)\n2026-03-02;100,50\n2026-03-02;99,50\n03/03/2026;210\n"

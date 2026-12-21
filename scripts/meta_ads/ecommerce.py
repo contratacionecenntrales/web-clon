@@ -889,6 +889,9 @@ def _window(since: Any, until: Any) -> list[dt.date]:
 
 def _calendar_hits(days: list[dt.date], country: str) -> list[str]:
     hits = set()
+    for d in days:                         # semanas de ventas atípicas aunque no haya «evento» de un día
+        if (d.month == 12 and d.day >= 20) or (d.month == 1 and d.day <= 7):
+            hits.add("Navidad y Reyes (ventas atípicas del 20 dic al 7 ene)")
     for y in {d.year for d in days}:
         for ev in _events(y, country):
             span = {ev["date"] + dt.timedelta(days=i) for i in range(-3, ev["days"] + 1)}
