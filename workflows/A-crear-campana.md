@@ -71,6 +71,11 @@ KPI objetivo y criterio de decisión a 72 h / 7 días: ...
 ¿Confirmas "OK, crea en pausa"? (No se activará nada.)
 ```
 
+## Paso 5.5 — Comprobaciones antes de gastar (obligatorio)
+`python3 scripts/metaads.py preflight specs/<CAMPAÑA>.json --account config/account.json` → píxel vivo con el evento
+de optimización, URLs https rápidas, UTMs, economía positiva. **BLOQUEADO → no se crea**: informa qué falla.
+Las campañas de test llevan `campaign.spend_cap` (tope de pérdida); inclúyelo en el resumen.
+
 ## Paso 6 — Creación en PAUSED (solo tras "OK, crea en pausa")
 **Vía MCP (preferente):** con las herramientas `mcp__meta-ads__*` de creación, en orden campaña → ad sets →
 creatividades → anuncios, **pasando siempre `status: "PAUSED"`** y usando los IDs devueltos. Si una herramienta no admite
@@ -78,7 +83,7 @@ estado o falla, detente e informa; no improvises.
 **Vía fallback:**
 ```bash
 python3 scripts/metaads.py create specs/<CAMPAÑA>.json --account config/account.json            # dry-run
-python3 scripts/metaads.py create specs/<CAMPAÑA>.json --account config/account.json --execute  # crea PAUSED
+python3 scripts/metaads.py create specs/<CAMPAÑA>.json --account config/account.json --execute --preflight  # crea PAUSED
 ```
 El script verifica leyendo de vuelta que cada objeto quedó en PAUSED (código de salida 3 si no) y, si Meta falla a
 mitad, informa de lo ya creado (código 4). **Vía app:** el humano pega el spec en *Validar y crear* y confirma.

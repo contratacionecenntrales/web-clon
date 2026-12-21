@@ -189,6 +189,13 @@ def validate_spec(spec: dict[str, Any], account: dict[str, Any] | None = None) -
         if not cbo:
             total_daily += _f(a.get("daily_budget")) + _lifetime_daily(a, r)
 
+    if "spend_cap" in camp:
+        cap = camp.get("spend_cap")
+        if isinstance(cap, bool) or not isinstance(cap, (int, float)) or cap <= 0:
+            r.errors.append("campaign.spend_cap debe ser un importe > 0 (tope de gasto total de la campaña)")
+        elif cap < total_daily:
+            r.warnings.append(f"spend_cap {cap:.2f} < presupuesto diario {total_daily:.2f}: la campaña se cortará el "
+                              "primer día")
     approved = _f(meta.get("approved_budget_daily"))
     acc_cap = _f(as_dict(account.get("budget")).get("max_daily_account"))
     if acc_cap and approved > acc_cap:

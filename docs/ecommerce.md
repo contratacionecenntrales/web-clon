@@ -78,6 +78,16 @@ El validador exige `catalog_id` y `product_set_id` numéricos y coherentes entre
 PROBLEMA_SOLUCION, RESENAS, COMPARATIVA, UNBOXING, OFERTA, REGALO, FUNDADOR, ESCASEZ. Un ángulo solo se genera si
 la ficha tiene los datos reales que lo sostienen; todo texto pasa el filtro de políticas.
 
+### Prueba de incrementalidad del escalado (`metaads ecommerce lift`)
+El ROAS de Meta mide ventas **atribuidas**; al escalar, Meta puede atribuirse pedidos que habrían llegado igual.
+1. **Diseño:** `metaads ecommerce lift --spend 200 [--increase 0.3]` → base de 14 días, prueba de 7 días a +30 %,
+   reglas (no tocar precios, ofertas, emails ni otros canales) y avisos si cae en fechas comerciales. La subida es
+   una acción de gasto: **requiere aprobación explícita**.
+2. **Lectura:** `metaads ecommerce lift pedidos.csv --spend-file gasto_diario.csv --baseline A:B --test C:D` →
+   ROAS incremental = Δ ventas/día de la **tienda** ÷ Δ gasto/día, con intervalo al 95 % (Welch) frente al ROAS de
+   equilibrio: **ESCALAR** (mínimo ≥ equilibrio) · **NO RENTABLE** (máximo < equilibrio) · **NO CONCLUYENTE**.
+   El gasto diario sale del export del Administrador con desglose «Día» o de insights con `time_increment=1`.
+
 ## 8. Calendario comercial
 `metaads ecommerce calendar --country ES|MX` → fechas (Black Friday, Cyber Monday, Navidad, Reyes, rebajas, San
 Valentín, Día de la Madre/Padre, Hot Sale/Buen Fin…) con tareas de preparación y las que van atrasadas.

@@ -22,7 +22,9 @@ En Claude Code (con el MCP conectado, ver `docs/setup-meta-mcp.md`): `/crear-cam
 | **Autopiloto diario** (`metaads autopilot`) | Mide, pausa perdedores, crea en pausa nuevos hooks sobre el asset ganador, propone escalados |
 | **Leads** | Formulario instantáneo, oferta Grand Slam, imán de leads; descarga de leads, € por lead cualificado con el CRM, envío de calidad a Conversions API y webhooks firmados (`metaads leads`) |
 | **Ecommerce** (`metaads ecommerce`, `/ecommerce`, Agente 6) | Margen real por pedido y ROAS de equilibrio, verdad de caja desde el export de Shopify/WooCommerce (MER, nc-CAC, beneficio tras publicidad, atribución de Meta vs. tienda), roles de producto, laboratorio de ofertas, plan de escalado con rendimientos decrecientes, calendario comercial, creatividades de producto, retargeting de catálogo (DPA) y freno de escalados si la tienda pierde dinero |
-| **Creatividades por piezas** (`metaads modular`) | Matriz gancho × desarrollo × CTA (p. ej. 50 × 3 × 3 = 450 anuncios) con plan de grabación, prueba por fases con presupuesto (ganchos → desarrollos → CTA), specs EN PAUSA con código por pieza y panel de ganadores por pieza con significancia |
+| **Creatividades por piezas** (`metaads modular`) | Matriz gancho × desarrollo × CTA (p. ej. 50 × 3 × 3 = 450 anuncios) con plan de grabación, prueba por fases con presupuesto (ganchos → desarrollos → CTA), specs EN PAUSA con código por pieza, panel de ganadores por pieza con significancia, **control y retadores**
+(«batir al control») y **biblioteca de ganadores** |
+| **Garantías antes de gastar** | `metaads preflight` (píxel vivo con el evento, URLs, UTMs, economía), tope de pérdida por prueba (`spend_cap`) y prueba de incrementalidad del escalado (`metaads ecommerce lift`) |
 | **Multicliente** | `--client NOMBRE`: cuenta, memoria, datos, leads e informes aislados por cliente (`metaads clients`) |
 | **Assets** | Subida de imágenes (`assets/`) y vídeos (https) al crear, con espera de procesado; informes asíncronos para periodos largos |
 | **Workflows** (`workflows/`, `.claude/commands/`) | A crear campaña en PAUSA · B auditoría · C command center · D autopiloto · E growth ecommerce |
@@ -58,6 +60,11 @@ python3 scripts/metaads.py modular plan templates/matriz-modular.json --cpm 9 --
 python3 scripts/metaads.py modular specs templates/matriz-modular.json --phase 1 --out specs/
 python3 scripts/metaads.py modular analyze data/raw/<insights>.json       # ganadores por pieza
 python3 scripts/metaads.py demo --modular                                 # prueba ficticia en el dashboard
+python3 scripts/metaads.py modular challengers templates/matriz-modular.json --control H03_M2_C1_V1 --target-cpa 25
+python3 scripts/metaads.py modular analyze data/raw/<insights>.json --matrix matriz.json --save   # biblioteca
+# Garantías antes de gastar
+python3 scripts/metaads.py preflight specs/X.json                       # BLOQUEADO = no crear
+python3 scripts/metaads.py ecommerce lift --spend 200                    # diseño de la prueba de incrementalidad
 ```
 Ejemplo de `brief.json` para `plan`:
 ```json

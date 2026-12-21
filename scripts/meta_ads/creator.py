@@ -12,7 +12,7 @@ from .validation import asset_problems, resolve_asset_path, validate_spec
 # Monedas sin decimales en Meta (offset 1). Resto: offset 100. Verifica en la doc de Meta si usas otra.
 ZERO_DECIMAL = {"CLP", "COP", "CRC", "HUF", "ISK", "IDR", "JPY", "KRW", "PYG", "TWD", "VND"}
 CAMPAIGN_FIELDS = {"name", "objective", "status", "special_ad_categories", "special_ad_category_country",
-                   "buying_type", "bid_strategy", "end_time", "start_time", "promoted_object"}
+                   "buying_type", "bid_strategy", "end_time", "start_time", "promoted_object", "spend_cap"}
 ADSET_FIELDS = {"name", "status", "optimization_goal", "billing_event", "bid_strategy", "targeting",
                 "promoted_object", "start_time", "end_time", "destination_type"}
 
@@ -72,7 +72,7 @@ def build_campaign_payload(spec: dict) -> dict:
     cur = spec["meta"]["currency"]
     camp = spec["campaign"]
     p = {k: v for k, v in camp.items() if k in CAMPAIGN_FIELDS}
-    for b in ("daily_budget", "lifetime_budget"):
+    for b in ("daily_budget", "lifetime_budget", "spend_cap"):
         if camp.get(b):
             p[b] = to_minor(camp[b], cur)
     if not (camp.get("daily_budget") or camp.get("lifetime_budget")):

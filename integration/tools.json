@@ -781,7 +781,7 @@
   },
   {
     "name": "meta_ads_creative_matrix",
-    "description": "Fábrica de creatividades por piezas: de la ficha de producto / oferta y los ganchos que escriba la persona genera la matriz GANCHO (0-5 s) × DESARROLLO × CTA, el plan de grabación y el plan de prueba por FASES con presupuesto (1 ganchos por hook rate, 2 desarrollos por CTR, 3 CTAs por coste por compra). Con 'phase' devuelve el spec de TEST de esa fase EN PAUSA (nombres VID_H07_M2_C1_V1 para atribuir cada métrica a su pieza) y su validación. No publica nada. Los ganadores por pieza aparecen después en meta_ads_analyze → creative_modules.",
+    "description": "Fábrica de creatividades por piezas: de la ficha de producto / oferta y los ganchos que escriba la persona genera la matriz GANCHO (0-5 s) × DESARROLLO × CTA, el plan de grabación y el plan de prueba por FASES con presupuesto (1 ganchos por hook rate, 2 desarrollos por CTR, 3 CTAs por coste por compra). Con 'phase' devuelve el spec de TEST de esa fase EN PAUSA (nombres VID_H07_M2_C1_V1 para atribuir cada métrica a su pieza) y su validación. No publica nada. Los ganadores por pieza aparecen después en meta_ads_analyze → creative_modules. Con 'control' (código del anuncio ganador, H03_M2_C1_V1) genera los RETADORES: el mismo gancho regrabado, otros ganchos top, ganchos nuevos del ángulo ganador y otros CTAs — cada uno cambia UNA cosa — en una campaña EN PAUSA con el control dentro de cada conjunto y tope de gasto.",
     "input_schema": {
       "type": "object",
       "required": [
@@ -824,6 +824,98 @@
         "ctr_pct": {
           "type": "number",
           "description": "CTR de enlace real de la cuenta (%)"
+        },
+        "control": {
+          "type": "string",
+          "description": "Código del anuncio de control (H03_M2_C1_V1) → retadores"
+        },
+        "max_challengers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 21
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "meta_ads_preflight",
+    "description": "Comprobaciones ANTES de gastar (solo lectura): spec auditado, economía del pedido positiva, píxel vivo (disparo < 48 h) que ha recibido el evento de optimización en 7 días, URLs https que responden 200 en < 3 s y UTMs. Devuelve OK / AVISOS / BLOQUEADO. Si es BLOQUEADO no propongas crear la campaña.",
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "spec"
+      ],
+      "properties": {
+        "spec": {
+          "type": "object",
+          "description": "Campaign spec"
+        },
+        "check_urls": {
+          "type": "boolean",
+          "description": "Abrir las URLs de destino (por defecto true)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "meta_ads_incrementality",
+    "description": "Prueba de incrementalidad del escalado: ¿el euro extra trae ventas extra en la TIENDA (no solo atribuidas por Meta)? Sin 'orders' DISEÑA la prueba (ventanas, nuevo gasto diario, reglas, avisos de calendario; la subida de gasto requiere aprobación humana). Con orders + daily_spend + baseline + test LEE el resultado: ROAS incremental con intervalo al 95 % frente al ROAS de equilibrio → ESCALAR / NO RENTABLE / NO CONCLUYENTE.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "current_daily_spend": {
+          "type": "number"
+        },
+        "increase_pct": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 28
+        },
+        "orders": {
+          "description": "Export de pedidos (CSV/JSON en texto) o lista de pedidos",
+          "type": [
+            "string",
+            "array"
+          ]
+        },
+        "daily_spend": {
+          "description": "Gasto Meta por día: lista [{date, spend}] o CSV en texto",
+          "type": [
+            "string",
+            "array"
+          ]
+        },
+        "baseline": {
+          "type": "object",
+          "properties": {
+            "since": {
+              "type": "string"
+            },
+            "until": {
+              "type": "string"
+            }
+          }
+        },
+        "test": {
+          "type": "object",
+          "properties": {
+            "since": {
+              "type": "string"
+            },
+            "until": {
+              "type": "string"
+            }
+          }
+        },
+        "country": {
+          "type": "string"
         }
       },
       "additionalProperties": false

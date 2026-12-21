@@ -366,6 +366,20 @@ class MetaAdsClient:
     def read_status(self, object_id: str) -> dict[str, Any]:
         return self.get(object_id, fields="id,name,status,effective_status")
 
+    # ------------------------------------------------------------------ Píxel / dataset (lectura)
+    def pixel(self, pixel_id: str) -> dict[str, Any]:
+        return self.get(str(pixel_id), fields="id,name,last_fired_time,is_unavailable")
+
+    def pixel_event_counts(self, pixel_id: str, since_ts: int) -> dict[str, float]:
+        """Eventos recibidos por el píxel desde `since_ts` (stats agregadas por evento): {"Purchase": 42, …}."""
+        res = self.get(f"{pixel_id}/stats", aggregation="event", start_time=int(since_ts))
+        out: dict[str, float] = {}
+        for bucket in res.get("data") or []:
+            for d in bucket.get("data") or []:
+                k = str(d.get("value") or "")
+                out[k] = out.get(k, 0.0) + float(d.get("count") or 0)
+        return out
+
     # ------------------------------------------------------------------ Leads (lectura)
     LEAD_FIELDS = "id,created_time,field_data,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,form_id," \
                   "is_organic,platform"

@@ -85,6 +85,9 @@ Para tiendas online: **Ecommerce (6) → Analista (3) → Estratega (1) → Crea
 | Calidad de leads → Meta (Conversions API) | `python3 scripts/metaads.py leads capi …` (dry-run) → `--execute` solo con aprobación explícita |
 | Ecommerce: margen real, ofertas, escalado, tienda, calendario, creatividades de producto | `python3 scripts/metaads.py ecommerce economics\|offers\|scale\|store\|calendar\|creatives` · `report … --orders pedidos.csv` · `demo --ecommerce` |
 | Creatividades por piezas: matriz gancho × desarrollo × CTA, plan por fases, specs EN PAUSA, ganadores por pieza | `python3 scripts/metaads.py modular build\|plan\|specs\|analyze …` (`docs/creatividades-por-piezas.md`) |
+| Antes de gastar: píxel vivo con el evento, URLs, UTMs, economía (BLOQUEADO = no crear) | `python3 scripts/metaads.py preflight specs/X.json` · `create … --preflight` |
+| Batir al control (retadores EN PAUSA) y biblioteca de ganadores | `python3 scripts/metaads.py modular challengers matriz.json --control H03_M2_C1_V1` · `modular analyze … --matrix m.json --save` · `modular build … --library` |
+| Incrementalidad del escalado (ROAS incremental de la tienda) | `python3 scripts/metaads.py ecommerce lift --spend X` (diseño) · `ecommerce lift pedidos.csv --spend-file … --baseline … --test …` |
 | Multicliente | `python3 scripts/metaads.py clients` · `--client NOMBRE` en cualquier comando (`docs/multicliente.md`) |
 | Assets | `image_path` (carpeta `assets/`) y `video_file_url` (https) en el spec: se suben al crear, antes de la campaña |
 | App web para el humano | `python3 scripts/metaads.py serve` (el humano crea con la frase `CREAR EN PAUSA`; tú no llames a `/api/create`) |

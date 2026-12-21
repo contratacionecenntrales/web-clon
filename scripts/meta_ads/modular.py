@@ -107,6 +107,9 @@ def build_matrix(m: dict[str, Any]) -> dict[str, Any]:
             pool.append(("manual", "MANUAL", h))
         elif isinstance(h, dict) and h.get("text"):
             pool.append(("manual", str(h.get("angle") or "MANUAL").upper(), str(h["text"])))
+    for h in m.get("library") or []:              # ganchos que ya ganaron (biblioteca): base de la nueva tanda
+        if isinstance(h, dict) and h.get("text"):
+            pool.append(("biblioteca", str(h.get("angle") or "BIBLIOTECA").upper(), str(h["text"])))
     if product:
         pool += [("ficha", a, t) for a, t in _product_hook_pool(product)]
     if offer:
@@ -115,7 +118,7 @@ def build_matrix(m: dict[str, Any]) -> dict[str, Any]:
     for origin, angle, text in pool:
         t = _cap(text.strip(" :"))
         k = t.lower()
-        if len(t) < 6 or k in seen or (origin != "manual" and len(t) > MAX_HOOK_CHARS):
+        if len(t) < 6 or k in seen or (origin not in ("manual", "biblioteca") and len(t) > MAX_HOOK_CHARS):
             continue                       # un gancho se dice en ≤ 5 s: los generados largos no sirven
         seen.add(k)
         if not is_clean(t):
@@ -289,8 +292,6 @@ def phase_spec(m: dict[str, Any], matrix: dict[str, Any], phase: int, plan: dict
                winners: dict[str, list[str]] | None = None, today: dt.date | None = None) -> dict[str, Any]:
     """Campaign spec de la fase (todo en PAUSED). `winners`: {"hooks": [...], "bodies": [...], "ctas": [...]}"""
     today = today or dt.date.today()
-    st = m.get("settings") or {}
-    sales = str(m.get("business_type") or "sales").lower() != "leads"
     winners = winners or {}
     hooks = {h["id"]: h for h in matrix["hooks"]}
     bodies = {b["id"]: b for b in matrix["bodies"]}
@@ -322,49 +323,250 @@ def phase_spec(m: dict[str, Any], matrix: dict[str, Any], phase: int, plan: dict
                   for c in ctas]
     else:
         raise ModularError("phase debe ser 1, 2 o 3")
+    return _assemble(m, matrix, [(h, b, c, 1, "") for h, b, c in combos], f"F{phase}",
+                     ["GANCHOS", "DESARROLLOS", "CTA"][phase - 1], ph["daily_budget"], ph["budget"], today,
+                     f"Fase {phase} ({ph['name']}): {ph['combo']}. Métrica: {ph['metric']}.", max_per_set=MAX_ADS_PER_ADSET)
+
+
+def _assemble(m: dict[str, Any], matrix: dict[str, Any], combos: list[tuple[str, str, str, int, str]], tag: str,
+              label: str, daily_budget: float, total_budget: float, today: dt.date, note: str,
+              max_per_set: int = MAX_ADS_PER_ADSET, control: tuple[str, str, str, int] | None = None) -> dict[str, Any]:
+    """Spec EN PAUSA desde combinaciones (gancho, desarrollo, CTA, versión, sufijo). Con `control`, cada conjunto
+    lleva además el anuncio de control (mismas condiciones de subasta → comparación justa)."""
+    st = m.get("settings") or {}
+    sales = str(m.get("business_type") or "sales").lower() != "leads"
+    hooks = {h["id"]: h for h in matrix["hooks"]}
+    bodies = {b["id"]: b for b in matrix["bodies"]}
+    ctas = {c["id"]: c for c in matrix["ctas"]}
     market = re.sub(r"[^A-Z]", "", str(st.get("country") or "ES").upper())[:2] or "ES"
     prod = re.sub(r"[^A-Z0-9]", "", str((m.get("product") or {}).get("name") or st.get("product") or "X").upper())[:12]
     date = today.strftime("%Y%m%d")
     link = str(st.get("link") or (m.get("product") or {}).get("link") or "https://")
-    n_sets = math.ceil(len(combos) / MAX_ADS_PER_ADSET)
-    per_set = math.floor(ph["daily_budget"] / n_sets * 100) / 100
+    per = max_per_set - (1 if control else 0)
+    n_sets = math.ceil(len(combos) / per)
+    per_set = math.floor(daily_budget / n_sets * 100) / 100
     event = "PURCHASE" if sales else "LEAD"
     adsets, creatives, ads = [], [], []
     for i in range(n_sets):
-        key = f"as{i + 1}"
         adsets.append({
-            "key": key, "name": f"TEST_{market}_BROAD_F{phase}{['GANCHOS', 'DESARROLLOS', 'CTA'][phase - 1]}_{i + 1}_{date}",
+            "key": f"as{i + 1}", "name": f"TEST_{market}_BROAD_{tag}{label}_{i + 1}_{date}",
             "status": "PAUSED", "stage": "TEST", "optimization_goal": "OFFSITE_CONVERSIONS", "billing_event": "IMPRESSIONS",
             "promoted_object": {"pixel_id": str(st.get("pixel_id") or ""), "custom_event_type": event},
             "targeting": {"geo_locations": {"countries": [market]}, "age_min": 18,
                           "targeting_automation": {"advantage_audience": 1}},
             "daily_budget": per_set, "bid_strategy": "LOWEST_COST_WITHOUT_CAP"})
-    for j, (h, b, c) in enumerate(combos):
-        cd = code(int(h[1:]), int(b[1:]), int(c[1:]))
+
+    def creative(h: str, b: str, c: str, v: int, brief: str) -> str:
+        cd = code(int(h[1:]), int(b[1:]), int(c[1:]), v)
         hk, bd, ct = hooks[h], bodies[b], ctas[c]
-        ck = f"c{j + 1}"
+        ck = f"c{len(creatives) + 1}"
         creatives.append({
             "key": ck, "name": f"VID_{cd}", "format": "VIDEO_REEL", "angle": hk["angle"], "hook": hk["text"],
             "primary_text": f"{hk['text']}\n\n{ct['text']}", "headline": str((m.get("product") or {}).get("name")
-                                                                             or st.get("headline") or hk["text"])[:40],
+                                                                              or st.get("headline") or hk["text"])[:40],
             "description": "", "cta": ct["button"], "link": link,
             "url_tags": "utm_source=meta&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_content={{ad.name}}",
-            "asset_brief": f"Montar {h}.mp4 + {b}.mp4 + {c}.mp4 · {bd['type']}: {bd['outline'][:160]}"})
-        ads.append({"name": f"AD_{cd}", "adset_key": f"as{j // MAX_ADS_PER_ADSET + 1}", "creative_key": ck,
-                    "status": "PAUSED"})
+            "asset_brief": brief or (f"Montar {h}{'' if v == 1 else f' (V{v})'}.mp4 + {b}.mp4 + {c}.mp4 · {bd['type']}: "
+                                     f"{bd['outline'][:160]}")})
+        return ck
+
+    ctrl_ck = None
+    if control:
+        ctrl_ck = creative(*control, f"CONTROL: el anuncio ganador actual, sin cambios ({code(int(control[0][1:]), int(control[1][1:]), int(control[2][1:]), control[3])})")
+    for j, (h, b, c, v, brief) in enumerate(combos):
+        ck = creative(h, b, c, v, brief)
+        ads.append({"name": f"AD_{code(int(h[1:]), int(b[1:]), int(c[1:]), v)}", "adset_key": f"as{j // per + 1}",
+                    "creative_key": ck, "status": "PAUSED"})
+    if control and ctrl_ck:
+        cd = code(int(control[0][1:]), int(control[1][1:]), int(control[2][1:]), control[3])
+        for i in range(n_sets):
+            ads.append({"name": f"AD_{cd}_CTRL{i + 1}", "adset_key": f"as{i + 1}", "creative_key": ctrl_ck,
+                        "status": "PAUSED"})
     return {
-        "meta": {"brief_ref": f"matriz modular fase {phase}", "currency": st.get("currency", "EUR"),
+        "meta": {"brief_ref": f"matriz modular {tag}", "currency": st.get("currency", "EUR"),
                  "approved_budget_daily": round(per_set * n_sets, 2),
-                 "notes": f"Fase {phase} ({ph['name']}): {ph['combo']}. Métrica: {ph['metric']}. Sube los vídeos "
-                          "montados (video_file_url o video_id) antes de crear."},
+                 "notes": note + " Sube los vídeos montados (video_file_url o video_id) antes de crear."},
         "account_id": st.get("account_id", "act_0"), "page_id": st.get("page_id", ""),
         "instagram_actor_id": st.get("instagram_actor_id", ""), "pixel_id": str(st.get("pixel_id") or ""),
         "kpi": {"type": "CPA", "target_cpa": st.get("target_cpa")},
-        "campaign": {"name": f"{'SALES' if sales else 'LEADS'}_TEST_{market}_{prod}_F{phase}_{date}",
+        "campaign": {"name": f"{'SALES' if sales else 'LEADS'}_TEST_{market}_{prod}_{tag}_{date}",
                      "objective": "OUTCOME_SALES" if sales else "OUTCOME_LEADS", "status": "PAUSED",
-                     "special_ad_categories": [], "buying_type": "AUCTION"},
+                     "special_ad_categories": [], "buying_type": "AUCTION",
+                     # Límite de pérdida: Meta deja de gastar al llegar al presupuesto total de la prueba
+                     "spend_cap": math.ceil(total_budget)},
         "adsets": adsets, "creatives": creatives, "ads": ads,
     }
+
+
+# ------------------------------------------------------------------------------------------------ control y retadores
+CHALLENGE_CONVERSIONS = 15        # conversiones por anuncio (control incluido) para poder declarar ganador
+
+
+def _split_code(c: str) -> tuple[str, str, str, int]:
+    p = parse_code(c)
+    if not p:
+        raise ModularError(f"Código de control no válido: {c!r} (formato H03_M2_C1_V1)")
+    return p["hook"], p["body"], p["cta"], int(p["version"][1:])
+
+
+def challenger_plan(matrix: dict[str, Any], control_code: str, top_hooks: list[str] | None = None,
+                    tested: set[str] | None = None, max_challengers: int = 7) -> list[dict[str, Any]]:
+    """Retadores del control: la idea de «batir al control» — cambiar UNA cosa cada vez.
+    1) el mismo gancho regrabado (V+1: otro fondo/plano) · 2) los otros ganchos top con el desarrollo y CTA del
+    control · 3) ganchos aún no probados del ángulo ganador · 4) el control con otros CTAs."""
+    h, b, c, v = _split_code(control_code)
+    hooks = {x["id"]: x for x in matrix["hooks"]}
+    for k, pool in (("gancho", hooks), ("desarrollo", {x["id"] for x in matrix["bodies"]}),
+                    ("CTA", {x["id"] for x in matrix["ctas"]})):
+        if {"gancho": h, "desarrollo": b, "CTA": c}[k] not in pool:
+            raise ModularError(f"El {k} del control no está en la matriz")
+    tested = {t.upper() for t in tested or set()}
+    out: list[dict[str, Any]] = []
+
+    def add(hh: str, bb: str, cc: str, vv: int, change: str, brief: str = "") -> None:
+        if len(out) < max_challengers and (hh, bb, cc, vv) != (h, b, c, v) and                 all((o["hook"], o["body"], o["cta"], o["version"]) != (hh, bb, cc, vv) for o in out):
+            out.append({"hook": hh, "body": bb, "cta": cc, "version": vv, "change": change, "brief": brief,
+                        "code": code(int(hh[1:]), int(bb[1:]), int(cc[1:]), vv)})
+
+    add(h, b, c, v + 1, "Mismo gancho regrabado (V%d)" % (v + 1),
+        f"REGRABAR {h} con otro fondo, plano o persona (mismo guion: «{hooks[h]['text'][:60]}») + {b} + {c}")
+    angle = hooks[h]["angle"]
+    tops = [t for t in top_hooks or [] if t in hooks and t != h]
+    same = [x["id"] for x in matrix["hooks"] if x["angle"] == angle and x["id"] != h and x["id"] not in tested]
+    other_ctas = [x["id"] for x in matrix["ctas"] if x["id"] != c]
+    others = [x["id"] for x in matrix["hooks"] if x["id"] not in tested and x["angle"] != angle]
+    # Cuotas para cubrir los cuatro tipos de cambio; lo que sobre se rellena en el mismo orden
+    for quota in (2, None):
+        for t in tops[:quota]:
+            add(t, b, c, 1, f"Gancho top {t} con el desarrollo y CTA del control")
+        for x in same[:quota]:
+            add(x, b, c, 1, f"Gancho nuevo del ángulo ganador ({angle})")
+        for x in other_ctas[:quota]:
+            add(h, b, x, v, f"Control con el CTA {x}")
+        for x in others[:quota]:
+            add(x, b, c, 1, f"Gancho nuevo ({hooks[x]['angle']})")
+    return out
+
+
+def challenger_spec(m: dict[str, Any], matrix: dict[str, Any], control_code: str, challengers: list[dict[str, Any]],
+                    target_cpa: float | None = None, days: int = 7, today: dt.date | None = None) -> dict[str, Any]:
+    """Campaña RETADORES EN PAUSA: cada conjunto lleva el control + retadores; tope de gasto = presupuesto de la prueba."""
+    if not challengers:
+        raise ModularError("No hay retadores: añade ganchos a la matriz")
+    cpa = float(target_cpa or (m.get("settings") or {}).get("target_cpa") or 0)
+    if cpa <= 0:
+        raise ModularError("La prueba de retadores necesita el CPA objetivo (settings.target_cpa o --target-cpa)")
+    n_sets = math.ceil(len(challengers) / (MAX_ADS_PER_ADSET - 1))
+    total = (len(challengers) + n_sets) * CHALLENGE_CONVERSIONS * cpa
+    ctrl = _split_code(control_code)
+    return _assemble(m, matrix, [(o["hook"], o["body"], o["cta"], o["version"], o["brief"]) for o in challengers],
+                     "F4", "RETADORES", total / days, total, today or dt.date.today(),
+                     f"Retadores contra el control {code(int(ctrl[0][1:]), int(ctrl[1][1:]), int(ctrl[2][1:]), ctrl[3])}: "
+                     f"{len(challengers)} retadores, ~{CHALLENGE_CONVERSIONS} conversiones por anuncio en {days} días "
+                     f"(CPA objetivo {cpa:.2f}). Gana quien bata al control con significancia.", control=ctrl)
+
+
+def versus_control(items: list[dict[str, Any]], control_code: str, level: float = 0.95,
+                   min_conversions: int = 10) -> dict[str, Any]:
+    """Cada retador contra el control: conversiones por impresión (z de dos proporciones, Holm) y CPA."""
+    ch, cb, cc, cv = _split_code(control_code)
+    groups: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for i in items:
+        p = parse_code(i.get("name", ""))
+        if not p:
+            continue
+        g = groups[f"{p['hook']}_{p['body']}_{p['cta']}_{p['version']}"]
+        for k in ("spend", "impressions", "conversions", "conversion_value"):
+            g[k] += float(i.get(k) or 0)
+    ckey = f"{ch}_{cb}_{cc}_V{cv}"
+    if ckey not in groups:
+        return {"control": ckey, "found": False, "rows": [],
+                "note": f"No hay datos del control {ckey} en este periodo"}
+    ctl = groups[ckey]
+    alpha = 1 - level
+    rows, tested = [], []
+    for k, g in groups.items():
+        if k == ckey:
+            continue
+        row = {"code": k, "spend": round(g["spend"], 2), "impressions": int(g["impressions"]),
+               "conversions": g["conversions"], "cpa": round(g["spend"] / g["conversions"], 2) if g["conversions"] else None,
+               "rate_per_1000": round(g["conversions"] / g["impressions"] * 1000, 3) if g["impressions"] else None}
+        if g["conversions"] + ctl["conversions"] < 2 * min_conversions or not g["impressions"]:
+            row["verdict"] = "Datos insuficientes"
+        else:
+            row["p_value"] = two_prop_p_value(g["conversions"], g["impressions"], ctl["conversions"], ctl["impressions"])
+            if row["p_value"] is not None:
+                tested.append(row)
+            else:
+                row["verdict"] = "No concluyente"
+        rows.append(row)
+    running = 0.0
+    for rank, r in enumerate(sorted(tested, key=lambda r: r["p_value"])):
+        running = max(running, min(1.0, r["p_value"] * (len(tested) - rank)))
+        r["p_adjusted"] = round(running, 4)
+    c_rate = ctl["conversions"] / ctl["impressions"] if ctl["impressions"] else 0
+    c_cpa = ctl["spend"] / ctl["conversions"] if ctl["conversions"] else None
+    for r in tested:
+        better_rate = r["rate_per_1000"] / 1000 > c_rate
+        better_cpa = c_cpa is None or (r["cpa"] is not None and r["cpa"] < c_cpa)
+        if r["p_adjusted"] < alpha and better_rate and better_cpa:
+            r["verdict"] = "BATE AL CONTROL"
+        elif r["p_adjusted"] < alpha and not better_rate:
+            r["verdict"] = "PEOR QUE EL CONTROL"
+        else:
+            r["verdict"] = "No concluyente"
+        r.pop("p_value", None)
+    order = {"BATE AL CONTROL": 0, "No concluyente": 1, "PEOR QUE EL CONTROL": 2, "Datos insuficientes": 3}
+    rows.sort(key=lambda r: (order[r["verdict"]], r["cpa"] if r["cpa"] is not None else 1e12))
+    winner = next((r for r in rows if r["verdict"] == "BATE AL CONTROL"), None)
+    return {"control": ckey, "found": True, "control_spend": round(ctl["spend"], 2),
+            "control_conversions": ctl["conversions"], "control_cpa": round(c_cpa, 2) if c_cpa else None,
+            "control_rate_per_1000": round(c_rate * 1000, 3), "rows": rows,
+            "new_control": winner["code"] if winner else None}
+
+
+# ------------------------------------------------------------------------------------------------ biblioteca
+def library_entries(rep: dict[str, Any], matrix: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Piezas GANADORAS (con significancia) del informe, con su texto si se da la matriz."""
+    texts: dict[str, dict[str, str]] = {}
+    if matrix:
+        texts.update({x["id"]: {"text": x["text"], "angle": x["angle"]} for x in matrix.get("hooks", [])})
+        texts.update({x["id"]: {"text": x["outline"], "angle": x["type"]} for x in matrix.get("bodies", [])})
+        texts.update({x["id"]: {"text": x["text"], "angle": x["button"]} for x in matrix.get("ctas", [])})
+    out = []
+    for dim, d in rep.get("dimensions", {}).items():
+        for r in d["rows"]:
+            if r["verdict"] == "GANADOR":
+                t = texts.get(r["id"], {}) if dim != "hook" or matrix else {}
+                out.append({"dim": dim, "id": r["id"], "text": t.get("text", ""), "angle": t.get("angle", ""),
+                            "rate_pct": r["rate_pct"], "ci_low_pct": r["ci_low_pct"], "metric": d["metric"]})
+    vc = rep.get("versus_control") or {}
+    if vc.get("new_control"):
+        out.append({"dim": "control", "id": vc["new_control"], "text": "", "angle": "", "rate_pct": None,
+                    "ci_low_pct": None, "metric": "bate al control " + vc["control"]})
+    return out
+
+
+def save_library(store: Any, product: str, entries: list[dict[str, Any]], day: str) -> int:
+    for e in entries:
+        store.learn(day, "piece_winner", f"{product}:{e['dim']}:{e['id']}", {**e, "product": product})
+    return len(entries)
+
+
+def library_hooks(store: Any, product: str | None = None, limit: int = 30) -> list[dict[str, str]]:
+    """Ganchos ganadores guardados (los más recientes primero, sin repetir texto) → semilla de la siguiente matriz."""
+    seen, out = set(), []
+    for r in store.learnings("piece_winner", limit=500):
+        d = r["detail"]
+        if d.get("dim") != "hook" or not d.get("text") or (product and d.get("product") != product):
+            continue
+        k = d["text"].lower()
+        if k not in seen:
+            seen.add(k)
+            out.append({"text": d["text"], "angle": d.get("angle") or "BIBLIOTECA"})
+        if len(out) >= limit:
+            break
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ análisis
@@ -372,7 +574,8 @@ _DIM = {"hook": ("video_3s", "impressions", "hook rate"), "body": ("link_clicks"
         "cta": ("conversions", "link_clicks", "conversión tras el clic")}
 
 
-def module_report(items: list[dict[str, Any]], level: float = 0.95, top_hooks: int = 5) -> dict[str, Any] | None:
+def module_report(items: list[dict[str, Any]], level: float = 0.95, top_hooks: int = 5,
+                  control_code: str | None = None) -> dict[str, Any] | None:
     """Agrega los anuncios por pieza (gancho, desarrollo, CTA) y declara ganadores con significancia (Holm).
 
     `items`: anuncios del análisis (r.metrics()). Devuelve None si ningún anuncio usa la nomenclatura modular."""
@@ -468,11 +671,17 @@ def module_report(items: list[dict[str, Any]], level: float = 0.95, top_hooks: i
         control = {"name": i["name"], "code": f"{c['hook']}_{c['body']}_{c['cta']}_{c['version']}",
                    "cpa": round(i["spend"] / i["conversions"], 2), "conversions": i["conversions"],
                    "roas": round(i["conversion_value"] / i["spend"], 2) if i.get("conversion_value") and i["spend"] else None}
+    if not control_code:
+        ctrl_named = [c for c, i in coded if "_CTRL" in str(i.get("name", "")).upper()]
+        if ctrl_named:
+            c = ctrl_named[0]
+            control_code = f"{c['hook']}_{c['body']}_{c['cta']}_{c['version']}"
+    vc = versus_control([i for _, i in coded], control_code, level) if control_code else None
     return {"ads": len(coded), "level": level, "correction": "Holm-Bonferroni", "dimensions": dims,
-            "control": control, "next_steps": _next_steps(dims, control)}
+            "control": control, "versus_control": vc, "next_steps": _next_steps(dims, control, vc)}
 
 
-def _next_steps(dims: dict[str, Any], control: dict | None) -> list[str]:
+def _next_steps(dims: dict[str, Any], control: dict | None, vc: dict | None = None) -> list[str]:
     h, b, c = dims["hook"], dims["body"], dims["cta"]
     steps = []
     body_won = any(r["verdict"] == "GANADOR" for r in b["rows"])
@@ -489,8 +698,21 @@ def _next_steps(dims: dict[str, Any], control: dict | None) -> list[str]:
                      f"(--phase 3 --hooks {','.join(h['top'][:2])} --bodies {b['top'][0]})")
     if c["top"] and any(r["verdict"] == "GANADOR" for r in c["rows"]):
         steps.append(f"CTA ganador: {c['top'][0]}: úsalo en todos los anuncios nuevos")
-    if control:
+    if vc and vc.get("new_control"):
+        best = next(r for r in vc["rows"] if r["code"] == vc["new_control"])
+        steps.append(f"PROPUESTA (requiere aprobación): {vc['new_control']} BATE AL CONTROL {vc['control']} "
+                     f"(CPA {best['cpa']} frente a {vc['control_cpa']}). Pasa a ser el nuevo control y genera "
+                     f"retadores contra él: metaads modular challengers matriz.json --control {vc['new_control']}")
+    elif vc and vc.get("found"):
+        pend = sum(1 for r in vc["rows"] if r["verdict"] in ("No concluyente", "Datos insuficientes"))
+        worse = [r["code"] for r in vc["rows"] if r["verdict"] == "PEOR QUE EL CONTROL"]
+        if worse:
+            steps.append(f"Pausa los retadores peores que el control: {', '.join(worse[:8])}")
+        if pend:
+            steps.append(f"El control {vc['control']} sigue invicto; {pend} retador(es) aún sin veredicto: deja correr "
+                         "hasta el tope de gasto")
+    if control and not vc:
         steps.append(f"Control actual: {control['name']} (CPA {control['cpa']}). Retadores: el mismo gancho en V2 "
                      "(otro fondo/plano) y ganchos nuevos del ángulo ganador; solo lo sustituye quien lo bata con "
-                     "significancia (propuesta para aprobar).")
+                     f"significancia (propuesta para aprobar): metaads modular challengers matriz.json --control {control['code']}")
     return steps or ["Aún no hay piezas con muestra suficiente: deja correr la fase actual"]

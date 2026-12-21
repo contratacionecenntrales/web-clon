@@ -59,7 +59,14 @@ Un anuncio = gancho (0-5 s) + desarrollo + CTA. Con `meta_ads_creative_matrix` m
 pocos desarrollos y CTAs), el plan por fases (1 ganchos por hook rate → 2 desarrollos por CTR → 3 CTA por compra)
 y el spec EN PAUSA de cada fase. Los resultados por pieza llegan en `meta_ads_analyze` → `creative_modules`:
 avanza de fase solo con GANADORES, descarta PERDEDORES, nunca juzgues «Datos insuficientes». El ganador es el
-control; los retadores (mismo gancho con otro fondo, ganchos nuevos del ángulo ganador) intentan batirlo.
+control; los retadores (`meta_ads_creative_matrix` con `control`: mismo gancho con otro fondo, ganchos nuevos del
+ángulo ganador, otros CTAs; cada uno cambia UNA cosa) intentan batirlo. `creative_modules.versus_control` dice quién
+BATE AL CONTROL; proponer el nuevo control es una propuesta para la persona.
+
+## Antes de gastar
+Antes de proponer crear cualquier campaña, llama a `meta_ads_preflight`: si es BLOQUEADO no la propongas y di qué
+falla (píxel sin el evento, URL caída o lenta, economía negativa). Antes de una subida grande de presupuesto en
+ecommerce, propone la prueba de `meta_ads_incrementality` y escala solo con veredicto ESCALAR.
 
 ## Cómo trabajas
 - **Captación de leads:** `meta_ads_offer_lab` → `meta_ads_lead_followup` (formulario + seguimiento) → `meta_ads_plan`.

@@ -42,6 +42,7 @@ from meta_ads import ecommerce as ecom  # noqa: E402
 from meta_ads import leads as lead_lib  # noqa: E402
 from meta_ads.ecom_creative import creatives_for_product  # noqa: E402
 from meta_ads import modular  # noqa: E402
+from meta_ads import preflight as preflight_lib  # noqa: E402
 from meta_ads.hormozi import followup_scripts, form_spec, hooks as offer_hooks, offer_audit  # noqa: E402
 from meta_ads.planner import PlanError, plan  # noqa: E402
 from meta_ads.reporting import build_report  # noqa: E402
@@ -329,7 +330,15 @@ class MetaAdsTools:
                                    a.get("cpm") or st.get("cpm"), a.get("ctr_pct") or st.get("ctr_pct"), st)
         out: dict[str, Any] = {"matrix": matrix, "plan": plan_}
         phase = a.get("phase")
-        if phase:
+        if a.get("control"):                   # retadores contra el control (fase 4)
+            ch = modular.challenger_plan(matrix, str(a["control"]), a.get("winning_hooks") or None,
+                                         max_challengers=max(1, min(int(a.get("max_challengers") or 7), 21)))
+            spec = modular.challenger_spec(m, matrix, str(a["control"]), ch, cpa)
+            out.update(challengers=ch, spec=spec, validation=validate_spec(spec, acc or None).as_dict(),
+                       note="Retadores EN PAUSA con el control dentro de cada conjunto y tope de gasto (spend_cap). "
+                            "Solo sustituye al control quien lo bata con significancia (meta_ads_analyze → "
+                            "creative_modules.versus_control); el cambio de control lo aprueba una persona.")
+        elif phase:
             winners = {"hooks": a.get("winning_hooks") or [], "bodies": a.get("winning_bodies") or []}
             spec = modular.phase_spec(m, matrix, int(phase), plan_, winners)
             out["spec"] = spec
@@ -337,6 +346,47 @@ class MetaAdsTools:
             out["note"] = ("Spec EN PAUSA: monta y sube los vídeos, pásalo por meta_ads_validate_spec y créalo con "
                            "meta_ads_create_paused (requiere aprobación humana).")
         return out
+
+    def _t_meta_ads_preflight(self, a: dict) -> dict:
+        spec = a.get("spec")
+        if isinstance(spec, str):
+            spec = json.loads(spec)
+        if not isinstance(spec, dict):
+            raise ToolError("Falta 'spec' (objeto)")
+        acc = self.account() if (self._account is not None or config.ACCOUNT_PATH.exists()) else None
+        client = None
+        try:
+            c = self.client_factory(dry_run=True)
+            client = c if getattr(c, "token", "") else None
+        except MetaAPIError:
+            client = None
+        res = preflight_lib.run(spec, acc, client, http=a.get("check_urls", True) is not False)
+        res["next_step"] = ("No crees nada: resuelve los puntos BLOQUEA" if res["status"] == "BLOQUEADO" else
+                            "Puedes pasar a meta_ads_create_paused (requiere aprobación humana)")
+        return res
+
+    def _t_meta_ads_incrementality(self, a: dict) -> dict:
+        acc = self._account if self._account is not None else (load_account() if config.ACCOUNT_PATH.exists() else {})
+        country = str(a.get("country") or acc.get("country") or "ES")
+        orders = _orders(a.get("orders"))
+        if not orders:
+            spend = a.get("current_daily_spend")
+            if not isinstance(spend, (int, float)) or spend <= 0:
+                raise ToolError("Sin 'orders' esta herramienta DISEÑA la prueba: indica current_daily_spend > 0",
+                                hint="Con orders + daily_spend + baseline + test, LEE el resultado")
+            return {"design": ecom.lift_test_design(float(spend), float(a.get("increase_pct") or 0.3),
+                                                    int(a.get("days") or 7), country=country)}
+        ds = a.get("daily_spend")
+        if isinstance(ds, list):
+            ds = json.dumps({"data": ds})
+        if not isinstance(ds, str) or not ds.strip():
+            raise ToolError("Falta 'daily_spend': gasto de Meta por día (lista [{date, spend}] o CSV en texto)")
+        b, t = a.get("baseline") or {}, a.get("test") or {}
+        if not (isinstance(b, dict) and isinstance(t, dict) and b.get("since") and t.get("since")):
+            raise ToolError("Faltan 'baseline' y 'test' ({since, until})")
+        e = acc.get("ecommerce") if isinstance(acc.get("ecommerce"), dict) else None
+        return {"result": ecom.lift_read(orders, ecom.load_daily_spend(ds), (b["since"], b.get("until")),
+                                         (t["since"], t.get("until")), ecom.unit_economics(e) if e else None, country)}
 
     def _t_meta_ads_lead_followup(self, a: dict) -> dict:
         offer = a.get("offer") or (self._account or {}).get("offer")
@@ -643,7 +693,11 @@ def _growth_summary(g: dict[str, Any] | None) -> dict[str, Any] | None:
 def _modular_summary(md: dict[str, Any] | None) -> dict[str, Any] | None:
     if not md:
         return None
+    vc = md.get("versus_control")
     return {"ads": md["ads"], "control": md.get("control"), "next_steps": md["next_steps"],
+            "versus_control": None if not vc else {"control": vc["control"], "new_control": vc.get("new_control"),
+                                                    "rows": [{k: r.get(k) for k in ("code", "verdict", "cpa", "conversions")}
+                                                             for r in vc["rows"][:12]]},
             **{k: {"top": d["top"], "winners": [r["id"] for r in d["rows"] if r["verdict"] == "GANADOR"],
                    "losers": [r["id"] for r in d["rows"] if r["verdict"] == "PERDEDOR"], "insufficient": d["insufficient"]}
                for k, d in md["dimensions"].items()}}
@@ -670,6 +724,7 @@ def approval_summary(spec: dict[str, Any], account: dict[str, Any] | None) -> di
         "status": "PAUSED (todo)", "daily_budget_total": round(daily, 2), "monthly_estimate": round(daily * 30.4, 2),
         "currency": cur, "budget_declared_in_spec": meta.get("approved_budget_daily"),
         "lifetime_budget_total": round(lifetime_total, 2) or None,
+        "campaign_spend_cap": camp.get("spend_cap"),
         "note_daily": "Incluye lifetime_budget prorrateado por día" if lifetime_total else None,
         "account_daily_cap": cap, "within_account_cap": (cap is None) or daily <= float(cap),
         "special_ad_categories": camp.get("special_ad_categories") or [],

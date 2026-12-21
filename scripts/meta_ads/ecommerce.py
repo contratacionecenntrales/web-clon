@@ -14,6 +14,8 @@ Principio: Meta optimiza ROAS «reportado»; la marca vive del BENEFICIO DE CONT
   scale_plan()       Escalado rápido sin quemar margen: gasto óptimo (ROAS marginal = equilibrio), techo de
                      gasto, calendario de subidas vertical + horizontal y ritmo de creatividades necesario.
   promo_calendar()   Fechas comerciales con su preparación (creatividades, calentamiento, picos, cierre).
+  lift_test_design() / lift_read()   Prueba de incrementalidad del escalado: ¿el euro extra trae ventas extra en la
+                     TIENDA? ROAS incremental con intervalo al 95 % frente al ROAS de equilibrio.
 
 Todo es determinista y explicable; cualquier valor supuesto se devuelve en `assumptions` para que se vea.
 """
@@ -840,3 +842,149 @@ def _levers(g: dict[str, Any], ue: dict[str, Any] | None, roas: float | None) ->
                    "action": f"{c['event']} en {c['days_left']} días: " + (pending[0]["task"] if pending else
                                                                           "ejecutar el plan del evento")})
     return sorted(lv, key=lambda x: x["priority"])[:6]
+
+
+# ------------------------------------------------------------------------------------------------ incrementalidad
+# ¿El euro EXTRA trae ventas EXTRA? El ROAS de Meta mide ventas atribuidas, no ventas causadas: al escalar, Meta
+# puede atribuirse pedidos que habrían llegado igual. La prueba: subir el gasto de forma controlada durante unos días,
+# sin tocar nada más, y medir en la TIENDA cuánto suben las ventas por cada euro añadido (ROAS incremental).
+SPEND_DATE_COLS = ("date", "date_start", "dia", "day", "fecha", "inicio_del_informe", "reporting_starts")
+SPEND_COLS = ("spend", "amount_spent", "importe_gastado", "importe_gastado_eur", "amount_spent_eur",
+              "amount_spent_usd", "importe_gastado_mxn", "gasto")
+
+
+def load_daily_spend(text: str) -> dict[dt.date, float]:
+    """Gasto diario de Meta: CSV del Administrador (desglose por día) o JSON de insights con time_increment=1.
+    Varias filas del mismo día (anuncios, conjuntos) se suman."""
+    t = (text or "").lstrip("\ufeff").strip()
+    if not t:
+        raise EcomError("Archivo de gasto diario vacío")
+    if t[0] in "[{":
+        data = json.loads(t)
+        rows = data.get("data", data) if isinstance(data, dict) else data
+        rows = [{_key(k): v for k, v in r.items()} for r in rows if isinstance(r, dict)]
+    else:
+        try:
+            dialect = csv.Sniffer().sniff(t[:4096], delimiters=",;\t")
+        except csv.Error:
+            dialect = csv.excel
+        rows = [{_key(k): v for k, v in r.items() if k} for r in csv.DictReader(io.StringIO(t), dialect=dialect)]
+    out: dict[dt.date, float] = defaultdict(float)
+    for r in rows:
+        d = next((_parse_date(r[c]) for c in SPEND_DATE_COLS if r.get(c)), None)
+        s = next((r[c] for c in SPEND_COLS if r.get(c) not in (None, "")), None)
+        if d and s is not None:
+            out[d] += parse_amount(s)
+    if not out:
+        raise EcomError("No encuentro columnas de fecha y gasto por día (exporta con desglose «Día»)")
+    return dict(out)
+
+
+def _window(since: Any, until: Any) -> list[dt.date]:
+    a, b = _parse_date(since), _parse_date(until)
+    if not (a and b) or b < a:
+        raise EcomError(f"Ventana no válida: {since} → {until}")
+    return [a + dt.timedelta(days=i) for i in range((b - a).days + 1)]
+
+
+def _calendar_hits(days: list[dt.date], country: str) -> list[str]:
+    hits = set()
+    for y in {d.year for d in days}:
+        for ev in _events(y, country):
+            span = {ev["date"] + dt.timedelta(days=i) for i in range(-3, ev["days"] + 1)}
+            if span & set(days):
+                hits.add(ev["name"])
+    return sorted(hits)
+
+
+def lift_test_design(current_daily_spend: float, increase_pct: float = 0.3, days: int = 7,
+                     baseline_days: int = 14, start: dt.date | None = None, country: str = "ES") -> dict[str, Any]:
+    """Diseño de la prueba de incrementalidad del escalado. No cambia nada: el aumento lo aprueba un humano."""
+    if current_daily_spend <= 0:
+        raise EcomError("current_daily_spend debe ser > 0")
+    if not 0.1 <= increase_pct <= 1.0:
+        raise EcomError("increase_pct entre 0.1 y 1.0 (subidas mayores rompen el aprendizaje y el test)")
+    if days < 5 or baseline_days < days:
+        raise EcomError("Usa ≥ 5 días de prueba y una base al menos igual de larga")
+    start = start or dt.date.today() + dt.timedelta(days=1)
+    base = [start - dt.timedelta(days=baseline_days - i) for i in range(baseline_days)]
+    test = [start + dt.timedelta(days=i) for i in range(days)]
+    new = round(current_daily_spend * (1 + increase_pct), 2)
+    warnings = [f"La prueba coincide con «{e}»: las ventas subirían igual; muévela" for e in _calendar_hits(test, country)]
+    warnings += [f"La base incluye «{e}»: elige otra base" for e in _calendar_hits(base, country)]
+    return {
+        "baseline": {"since": str(base[0]), "until": str(base[-1]), "daily_spend": round(current_daily_spend, 2)},
+        "test": {"since": str(test[0]), "until": str(test[-1]), "daily_spend": new,
+                 "extra_spend_total": round((new - current_daily_spend) * days, 2)},
+        "approval_required": f"Subir el presupuesto de {current_daily_spend:.2f} a {new:.2f}/día durante {days} días "
+                             "es una acción de gasto: requiere aprobación explícita",
+        "rules": ["No cambies precios, ofertas, emails/SMS ni otros canales durante la base y la prueba",
+                  "Sube el presupuesto de las campañas que quieres escalar, sin tocar creatividades ni segmentación",
+                  "Mide con los pedidos de la TIENDA (no con el ROAS de Meta)",
+                  f"Al terminar: metaads ecommerce lift pedidos.csv --spend-file gasto_diario.csv --baseline "
+                  f"{base[0]}:{base[-1]} --test {test[0]}:{test[-1]}"],
+        "warnings": warnings,
+    }
+
+
+def lift_read(orders: list[dict[str, Any]], daily_spend: dict[dt.date, float], baseline: tuple[Any, Any],
+              test: tuple[Any, Any], economics: dict[str, Any] | None = None, country: str = "ES",
+              z: float = 1.96) -> dict[str, Any]:
+    """ROAS incremental = (ventas/día en prueba − en base) / (gasto/día en prueba − en base), con intervalo al 95 %.
+
+    Ventas = total de los pedidos de la tienda (bruto, como el ROAS de Meta y el ROAS de equilibrio; las devoluciones
+    ya están en la contribución). Veredicto contra el ROAS de equilibrio real."""
+    bd, td = _window(*baseline), _window(*test)
+    if set(bd) & set(td):
+        raise EcomError("La base y la prueba no pueden solaparse")
+    rev: dict[dt.date, float] = defaultdict(float)
+    for o in orders:
+        rev[o["date"]] += o["total"]
+
+    def stats(days: list[dt.date]) -> tuple[float, float, float]:
+        r = [rev.get(d, 0.0) for d in days]
+        mean = sum(r) / len(r)
+        var = sum((x - mean) ** 2 for x in r) / (len(r) - 1) if len(r) > 1 else 0.0
+        return mean, var, sum(daily_spend.get(d, 0.0) for d in days) / len(days)
+
+    missing = [str(d) for d in bd + td if d not in daily_spend]
+    rb, vb, sb = stats(bd)
+    rt, vt, st = stats(td)
+    ds, dr = st - sb, rt - rb
+    if ds <= 0:
+        raise EcomError(f"El gasto diario no subió en la prueba ({sb:.2f} → {st:.2f}): no hay nada que medir")
+    se = math.sqrt(vb / len(bd) + vt / len(td))
+    iroas = dr / ds
+    lo, hi = (dr - z * se) / ds, (dr + z * se) / ds
+    be = (economics or {}).get("breakeven_roas")
+    cm = (economics or {}).get("contribution_margin_pct")
+    if be is None:
+        verdict = "SIN EQUILIBRIO"
+        reading = "Añade la sección ecommerce a la cuenta para comparar con tu ROAS de equilibrio real"
+    elif lo >= be:
+        verdict = "ESCALAR"
+        reading = (f"Cada euro extra trajo {iroas:.2f} € en la tienda (mínimo {lo:.2f}) ≥ equilibrio {be}: el "
+                   "escalado es rentable. Siguiente subida con el plan de escalado (requiere aprobación)")
+    elif hi < be:
+        verdict = "NO RENTABLE"
+        reading = (f"El euro extra trae {iroas:.2f} € (máximo {hi:.2f}) < equilibrio {be}: vuelve al gasto anterior "
+                   "y mejora oferta/creatividades antes de escalar")
+    else:
+        verdict = "NO CONCLUYENTE"
+        reading = (f"ROAS incremental {iroas:.2f} con intervalo {lo:.2f}–{hi:.2f} que cruza el equilibrio {be}: "
+                   "alarga la prueba o haz una subida mayor (con aprobación)")
+    warnings = [f"La ventana incluye «{e}»: el resultado puede estar inflado" for e in _calendar_hits(bd + td, country)]
+    if missing:
+        warnings.append(f"Faltan {len(missing)} día(s) de gasto (se cuentan como 0): {', '.join(missing[:5])}")
+    if len(td) < 5:
+        warnings.append("Menos de 5 días de prueba: mezcla días de la semana distintos; el ruido domina")
+    return {
+        "baseline": {"days": len(bd), "daily_revenue": round(rb, 2), "daily_spend": round(sb, 2)},
+        "test": {"days": len(td), "daily_revenue": round(rt, 2), "daily_spend": round(st, 2)},
+        "delta_revenue_day": round(dr, 2), "delta_spend_day": round(ds, 2),
+        "incremental_roas": round(iroas, 2), "ci95": [round(lo, 2), round(hi, 2)], "breakeven_roas": be,
+        "incremental_profit_day": round(dr * cm - ds, 2) if cm is not None else None,
+        "verdict": verdict, "reading": reading, "warnings": warnings,
+        "assumptions": ["Todo lo demás constante (precios, ofertas, otros canales, estacionalidad)",
+                        "Ventas = total bruto de pedidos válidos de la tienda (todas las fuentes)"],
+    }

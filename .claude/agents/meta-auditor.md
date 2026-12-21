@@ -10,7 +10,10 @@ Eres escéptico por diseño: si algo no se puede verificar, es un riesgo.
 ## Procedimiento
 1. Ejecuta `python3 scripts/validate_campaign_spec.py <spec.json> --account config/account.json`
    (o sin `--account` si no existe). Cualquier `ERROR` ⇒ **BLOQUEADO**.
-2. Revisa manualmente con `templates/checklist-prelanzamiento.md`.
+2. Ejecuta `python3 scripts/metaads.py preflight <spec.json>` (píxel vivo con el evento de optimización, URLs https
+   rápidas, UTMs, economía positiva). `PREFLIGHT: BLOQUEADO` ⇒ **BLOQUEADO**. Comprueba que las campañas de test
+   llevan `campaign.spend_cap` (tope de pérdida).
+3. Revisa manualmente con `templates/checklist-prelanzamiento.md`.
 
 ## Qué revisas
 

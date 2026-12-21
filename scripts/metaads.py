@@ -8,14 +8,15 @@
   python3 scripts/metaads.py fetch   --account act_X --last 7 --compare --daily --with-status
   python3 scripts/metaads.py plan    brief.json [--out specs/]
   python3 scripts/metaads.py validate spec.json
-  python3 scripts/metaads.py create   spec.json [--execute]   (todo en PAUSED; dry-run por defecto)
+  python3 scripts/metaads.py preflight spec.json [--no-http] Comprobaciones antes de gastar (píxel, evento, URLs, UTMs)
+  python3 scripts/metaads.py create   spec.json [--execute] [--preflight]   (todo en PAUSED; dry-run por defecto)
   python3 scripts/metaads.py autopilot [--execute]           Ciclo diario: medir → pausar perdedores → iterar → proponer
   python3 scripts/metaads.py offer offer.json                Auditoría de oferta (Ecuación de Valor, Grand Slam, hooks)
   python3 scripts/metaads.py approvals [list|approve ID --by X|reject ID --by X|history]   Bandeja de aprobaciones
   python3 scripts/metaads.py leads forms|fetch|capi         Leads: formularios, calidad por anuncio con el CRM, envío a CAPI
   python3 scripts/metaads.py clients                         Clientes de la agencia (config/clients/*.json)
-  python3 scripts/metaads.py ecommerce economics|offers|scale|store|calendar|creatives   Crecimiento ecommerce
-  python3 scripts/metaads.py modular build|plan|specs|analyze matriz.json   Creatividades gancho × desarrollo × CTA por fases
+  python3 scripts/metaads.py ecommerce economics|offers|scale|store|calendar|creatives|lift   Crecimiento ecommerce
+  python3 scripts/metaads.py modular build|plan|specs|analyze|challengers matriz.json   Creatividades gancho × desarrollo × CTA por fases
   python3 scripts/metaads.py demo --ecommerce                Tienda ficticia: verdad de caja, productos, escalado
   python3 scripts/metaads.py sample                          Regenera data/sample/
 
@@ -401,8 +402,9 @@ def cmd_ecommerce(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads ecommerce", description=(
         "Crecimiento ecommerce. economics: margen real por pedido y ROAS de equilibrio · offers: qué oferta deja más · "
         "scale: plan de escalado rápido y rentable · store: verdad de la tienda y productos desde el export de "
-        "pedidos · calendar: fechas comerciales y preparación · creatives: anuncios de producto desde una ficha"))
-    ap.add_argument("action", choices=["economics", "offers", "scale", "store", "calendar", "creatives"])
+        "pedidos · calendar: fechas comerciales y preparación · creatives: anuncios de producto desde una ficha · lift: prueba de "
+        "incrementalidad del escalado (sin archivo: diseño con --spend; con pedidos: lectura)"))
+    ap.add_argument("action", choices=["economics", "offers", "scale", "store", "calendar", "creatives", "lift"])
     ap.add_argument("file", nargs="?", help="creatives: ficha de producto (JSON) · store: export de pedidos")
     ap.add_argument("--account", help="Config de cuenta con la sección ecommerce (por defecto la de la cuenta)")
     ap.add_argument("--roas", type=float, help="ROAS actual de Meta (offers/scale)")
@@ -418,6 +420,10 @@ def cmd_ecommerce(argv: list[str]) -> int:
     ap.add_argument("--angles", help="creatives: ángulos separados por comas (por defecto los que tengan datos)")
     ap.add_argument("--per", type=int, default=2, help="creatives: hooks por ángulo")
     ap.add_argument("--link", help="creatives: URL de destino")
+    ap.add_argument("--spend-file", help="lift: gasto diario de Meta (CSV con desglose por día o JSON de insights)")
+    ap.add_argument("--baseline", help="lift: ventana base AAAA-MM-DD:AAAA-MM-DD")
+    ap.add_argument("--test", help="lift: ventana de prueba AAAA-MM-DD:AAAA-MM-DD")
+    ap.add_argument("--increase", type=float, default=0.3, help="lift (diseño): subida del gasto, 0.3 = +30 %%")
     ap.add_argument("--json", action="store_true", help="Salida JSON completa")
     a = ap.parse_args(argv)
     from meta_ads import config
@@ -499,6 +505,39 @@ def cmd_ecommerce(argv: list[str]) -> int:
                 print(f"{p['product'][:28]:28} {p['role'][:18]:18} {p['revenue']:10.2f} {p['revenue_share']:6.1%} "
                       f"{rr:>9}  {p['action']}")
             return 0
+        if a.action == "lift":
+            country = a.country or str(acc.get("country") or "ES")
+            if not a.file:
+                if not a.spend:
+                    raise ValueError("lift sin pedidos = diseño de la prueba: indica --spend (gasto diario actual)")
+                d = E.lift_test_design(a.spend, a.increase, country=country)
+                if a.json:
+                    show(d)
+                    return 0
+                print(f"Base {d['baseline']['since']} → {d['baseline']['until']} a {d['baseline']['daily_spend']:.2f}/día · "
+                      f"Prueba {d['test']['since']} → {d['test']['until']} a {d['test']['daily_spend']:.2f}/día "
+                      f"(gasto extra {d['test']['extra_spend_total']:.2f})")
+                print("APROBACIÓN: " + d["approval_required"])
+                for x in d["warnings"] + d["rules"]:
+                    print("·", x)
+                return 0
+            if not (a.spend_file and a.baseline and a.test):
+                raise ValueError("lift con pedidos necesita --spend-file, --baseline y --test (AAAA-MM-DD:AAAA-MM-DD)")
+            orders = E.load_orders(Path(a.file).read_text(encoding="utf-8-sig"))
+            spend = E.load_daily_spend(Path(a.spend_file).read_text(encoding="utf-8-sig"))
+            res = E.lift_read(orders, spend, tuple(a.baseline.split(":", 1)), tuple(a.test.split(":", 1)),
+                              E.unit_economics(e) if e else None, country)
+            if a.json:
+                show(res)
+                return 0
+            print(f"{res['verdict']} · ROAS incremental {res['incremental_roas']} (IC95 {res['ci95'][0]}–{res['ci95'][1]}) · "
+                  f"equilibrio {res['breakeven_roas'] or '—'}")
+            print(f"Base: {res['baseline']['daily_revenue']:.2f} ventas/día con {res['baseline']['daily_spend']:.2f} gasto/día · "
+                  f"Prueba: {res['test']['daily_revenue']:.2f} con {res['test']['daily_spend']:.2f}")
+            print(res["reading"])
+            for x in res["warnings"]:
+                print("AVISO:", x)
+            return 0
         if a.action == "calendar":
             cal = E.promo_calendar(None, a.days, a.country or str(acc.get("country") or "ES"))
             if a.json:
@@ -541,12 +580,22 @@ def cmd_clients(_: list[str]) -> int:
     return 0
 
 
+def _library_store(m: dict):
+    """Biblioteca de piezas ganadoras: vive en el estado de la cuenta (por cliente si se usa --client)."""
+    from meta_ads.config import load_account
+    from meta_ads.state import StateStore
+    st = (m.get("settings") or {}) if isinstance(m, dict) else {}
+    acc = str(st.get("account_id") or load_account().get("account_id") or "act_0")
+    product = str((m.get("product") or {}).get("name") or st.get("product") or "general").strip().lower()
+    return StateStore(acc), product
+
+
 def cmd_modular(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads modular", description=(
         "Fábrica de creatividades por piezas (gancho × desarrollo × CTA). build: matriz y plan de grabación · "
         "plan: presupuesto por fases · specs: campaña de TEST de una fase EN PAUSA · analyze: ganadores por pieza "
-        "desde insights reales"))
-    ap.add_argument("action", choices=["build", "plan", "specs", "analyze"])
+        "desde insights reales · challengers: retadores contra el control (campaña EN PAUSA con el control dentro)"))
+    ap.add_argument("action", choices=["build", "plan", "specs", "analyze", "challengers"])
     ap.add_argument("file", help="build/plan/specs: matriz (templates/matriz-modular.json) · analyze: insights JSON/CSV")
     ap.add_argument("--phase", type=int, choices=[1, 2, 3], default=1, help="specs: fase a generar")
     ap.add_argument("--hooks", help="specs fase 2/3: ganchos ganadores (H03,H17…)")
@@ -555,7 +604,12 @@ def cmd_modular(argv: list[str]) -> int:
     ap.add_argument("--ctr", type=float, help="CTR de enlace real de la cuenta (%%)")
     ap.add_argument("--target-cpa", type=float, help="CPA objetivo (fase 3)")
     ap.add_argument("--event", default="purchase", help="analyze: evento de conversión")
-    ap.add_argument("--out", help="specs: carpeta donde guardar el spec")
+    ap.add_argument("--out", help="specs/challengers: carpeta donde guardar el spec")
+    ap.add_argument("--control", help="challengers/analyze: código del anuncio de control (H03_M2_C1_V1)")
+    ap.add_argument("--max", type=int, default=7, help="challengers: número de retadores")
+    ap.add_argument("--matrix", help="analyze: matriz usada (para guardar el texto de las piezas ganadoras)")
+    ap.add_argument("--save", action="store_true", help="analyze: guardar las piezas ganadoras en la biblioteca")
+    ap.add_argument("--library", action="store_true", help="build/specs: sembrar la matriz con ganchos de la biblioteca")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     from meta_ads import modular as M
@@ -570,9 +624,18 @@ def cmd_modular(argv: list[str]) -> int:
             from meta_ads.metrics import aggregate, normalize
             raw = load_rows_any(Path(a.file).read_text(encoding="utf-8-sig"), a.event)
             rows = [normalize(r, a.event, level="ad") for r in raw]
-            rep = M.module_report([r.metrics() for r in aggregate(rows)])
+            rep = M.module_report([r.metrics() for r in aggregate(rows)], control_code=a.control)
             if rep is None:
                 raise ValueError("Ningún anuncio usa la nomenclatura de piezas (…_H07_M2_C1_V1)")
+            if a.save:
+                if not a.matrix:
+                    raise ValueError("--save necesita --matrix (la matriz usada) para guardar el texto de cada pieza")
+                mx = load_json(a.matrix, "matriz")
+                store, product = _library_store(mx)
+                n = M.save_library(store, product, M.library_entries(rep, M.build_matrix(mx)),
+                                   __import__("datetime").date.today().isoformat())
+                store.close()
+                rep["library_saved"] = n
             if a.json:
                 show(rep)
                 return 0
@@ -581,13 +644,49 @@ def cmd_modular(argv: list[str]) -> int:
                 for r in d["rows"][:12]:
                     rate = "—" if r["rate_pct"] is None else f"{r['rate_pct']:.2f} %"
                     print(f"  {r['id']:5} {r['verdict']:20} {rate:>9}  impr {r['impressions']:>8}  gasto {r['spend']:>9.2f}")
+            vc = rep.get("versus_control")
+            if vc and vc.get("found"):
+                print(f"\nCONTROL {vc['control']} · CPA {vc['control_cpa']} · {vc['control_conversions']:.0f} conversiones")
+                for r in vc["rows"]:
+                    print(f"  {r['code']:16} {r['verdict']:20} CPA {r['cpa'] if r['cpa'] is not None else '—':>8}  "
+                          f"conv {r['conversions']:>5.0f}  gasto {r['spend']:>9.2f}")
+            elif vc:
+                print("\n" + vc["note"])
+            if "library_saved" in rep:
+                print(f"\nBiblioteca: {rep['library_saved']} pieza(s) ganadora(s) guardadas")
             print("\nSiguiente paso:")
             for s in rep["next_steps"]:
                 print("  ▸", s)
             return 0
         m = load_json(a.file, "matriz")
         st = m.setdefault("settings", {}) if isinstance(m, dict) else {}
+        if a.library:
+            store, product = _library_store(m)
+            m["library"] = M.library_hooks(store, product) + list(m.get("library") or [])
+            store.close()
+            if not m["library"]:
+                print("Biblioteca vacía para este producto: guarda ganadores con analyze --save", file=sys.stderr)
         matrix = M.build_matrix(m)
+        if a.action == "challengers":
+            if not a.control:
+                raise ValueError("challengers necesita --control (código del anuncio ganador actual, p. ej. H03_M2_C1_V1)")
+            ch = M.challenger_plan(matrix, a.control, a.hooks.split(",") if a.hooks else None,
+                                   max_challengers=max(1, min(a.max, 21)))
+            spec = M.challenger_spec(m, matrix, a.control, ch, a.target_cpa)
+            if a.json:
+                show({"challengers": ch, "spec": spec})
+                return 0
+            print(f"Control {a.control} contra {len(ch)} retadores (cambia UNA cosa cada uno):")
+            for o in ch:
+                print(f"  {o['code']:16} {o['change']}")
+            print(f"Tope de gasto de la prueba: {spec['campaign']['spend_cap']} · {spec['meta']['approved_budget_daily']:.2f}/día")
+            if a.out:
+                out = Path(a.out)
+                out.mkdir(parents=True, exist_ok=True)
+                f = out / f"{spec['campaign']['name']}.json"
+                f.write_text(json.dumps(spec, ensure_ascii=False, indent=2), encoding="utf-8")
+                print(f"Spec guardado (todo EN PAUSA): {f}")
+            return 0
         cpa = a.target_cpa or st.get("target_cpa")
         plan = M.phase_plan(len(matrix["hooks"]), len(matrix["bodies"]), len(matrix["ctas"]), cpa,
                             a.cpm or st.get("cpm"), a.ctr or st.get("ctr_pct"), st)
@@ -640,6 +739,43 @@ def cmd_modular(argv: list[str]) -> int:
         return 2
 
 
+def cmd_preflight(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(allow_abbrev=False, prog="metaads preflight", description=(
+        "Comprobaciones antes de gastar: spec auditado, economía positiva, píxel vivo con el evento de optimización, "
+        "URLs https que responden rápido y UTMs. Solo lectura."))
+    ap.add_argument("spec")
+    ap.add_argument("--account", help="config/account.json (por defecto el de la cuenta activa si existe)")
+    ap.add_argument("--no-http", action="store_true", help="No abrir las URLs (sin red)")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    from meta_ads import preflight as P
+    from meta_ads.config import load_json
+    try:
+        spec = load_json(a.spec, "spec")
+        account = load_json(a.account, "account") if a.account else _default_account()
+    except ValueError as ex:
+        print(f"ERROR: {ex}", file=sys.stderr)
+        return 2
+    res = P.run(spec, account, _read_client(), http=not a.no_http)
+    print(json.dumps(res, ensure_ascii=False, indent=2) if a.json else P.render(res))
+    return 1 if res["status"] == "BLOQUEADO" else 0
+
+
+def _default_account() -> dict | None:
+    from meta_ads.config import load_account
+    return load_account() or None
+
+
+def _read_client():
+    """Cliente de SOLO LECTURA si hay token; None si no (las comprobaciones de píxel quedan como aviso manual)."""
+    from meta_ads.api_client import MetaAdsClient, MetaAPIError
+    try:
+        c = MetaAdsClient(dry_run=True)
+    except MetaAPIError:
+        return None
+    return c if c.token else None
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
@@ -659,6 +795,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_ecommerce(rest)
     if cmd == "modular":
         return cmd_modular(rest)
+    if cmd == "preflight":
+        return cmd_preflight(rest)
     if cmd == "leads":
         return cmd_leads(rest)
     if cmd == "serve":

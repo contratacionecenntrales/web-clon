@@ -27,6 +27,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("spec")
     ap.add_argument("--account", help="config/account.json")
     ap.add_argument("--execute", action="store_true", help="Enviar a Meta (crea en PAUSED). Sin esto: dry-run.")
+    ap.add_argument("--preflight", action="store_true",
+                    help="Antes de crear, comprobar píxel/evento/URLs/UTMs; si algo BLOQUEA, no se crea nada")
     ap.add_argument("--out", default=str(ROOT / "reports"))
     args = ap.parse_args(argv)
 
@@ -37,6 +39,13 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, MetaAPIError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
+
+    if args.preflight:
+        from meta_ads.preflight import render, run
+        pf = run(spec, account, client if client.token else None)
+        print(render(pf))
+        if pf["status"] == "BLOQUEADO":
+            return 1
 
     summary = create_from_spec(spec, account, client)
     if summary["validation"]["errors"]:

@@ -25,6 +25,10 @@ class FakeGraph:
         self.read_posts: list[dict] = []
         self.videos: dict[str, int] = {}
         self.video_polls_needed = 1
+        # Píxeles simulados: info (last_fired_time…) y eventos recibidos
+        self.pixels: dict[str, dict] = {"222": {"info": {"name": "Píxel test", "last_fired_time": "",
+                                                         "is_unavailable": False},
+                                                "events": {"PageView": 5400, "AddToCart": 320, "Purchase": 61}}}
         self._n = 0
         self._count = 0
         self.lock = threading.Lock()
@@ -112,6 +116,12 @@ class FakeGraph:
                 if not self._gate(q):
                     return
                 parts = u.path.strip("/").split("/")[1:]   # quita versión
+                if len(parts) == 1 and parts[0] in fake.pixels:
+                    return self._json(200, {"id": parts[0], **fake.pixels[parts[0]]["info"]})
+                if len(parts) == 2 and parts[0] in fake.pixels and parts[1] == "stats":
+                    return self._json(200, {"data": [{"start_time": "2026-12-01T00:00:00+0000", "aggregation": "event",
+                                                      "data": [{"value": k, "count": v} for k, v in
+                                                               fake.pixels[parts[0]]["events"].items()]}]})
                 if parts == ["me", "adaccounts"]:
                     return self._json(200, {"data": [{"id": "act_1", "name": "Cuenta Test", "currency": "EUR",
                                                       "timezone_name": "Europe/Madrid", "account_status": 1}]})

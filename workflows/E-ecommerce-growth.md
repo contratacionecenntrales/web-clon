@@ -26,7 +26,9 @@ Si la contribución es ≤ 0: **parar aquí**. Ninguna campaña arregla un pedid
 3. **Producto:** héroes con presupuesto propio; puertas de entrada para captar; cola → catálogo.
 4. **Creatividad:** `metaads ecommerce creatives ficha.json` → 3-5 conceptos/semana por héroe; para volumen,
    prueba por piezas del héroe: `metaads modular plan|specs matriz.json` (gancho × desarrollo × CTA por fases).
-5. **Escalado:** `metaads ecommerce scale --spend … --roas … --goal-month …` → calendario de subidas.
+5. **Escalado:** `metaads ecommerce scale --spend … --roas … --goal-month …` → calendario de subidas. Antes de
+   una subida grande, **prueba de incrementalidad** (`metaads ecommerce lift --spend …`, la subida la aprueba una
+   persona) y escala solo si el veredicto es ESCALAR.
 6. **Calendario:** `metaads ecommerce calendar` → tareas atrasadas y próximas.
 
 ## 4 · Campañas (Agentes 1 + 2 → 4)
