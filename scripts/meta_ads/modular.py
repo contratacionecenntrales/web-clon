@@ -685,7 +685,10 @@ def _next_steps(dims: dict[str, Any], control: dict | None, vc: dict | None = No
     h, b, c = dims["hook"], dims["body"], dims["cta"]
     steps = []
     body_won = any(r["verdict"] == "GANADOR" for r in b["rows"])
-    if h["top"] and len(h["top"]) >= min(3, len(h["rows"])) and not body_won:
+    challenge = bool(vc and vc.get("found"))       # prueba de retadores: las fases 1-3 ya pasaron
+    if challenge:
+        pass
+    elif h["top"] and len(h["top"]) >= min(3, len(h["rows"])) and not body_won:
         steps.append(f"Fase 2: combina los ganchos {', '.join(h['top'])} con todos los desarrollos "
                      f"(metaads modular specs matriz.json --phase 2 --hooks {','.join(h['top'])})")
     elif h["insufficient"]:
@@ -693,7 +696,7 @@ def _next_steps(dims: dict[str, Any], control: dict | None, vc: dict | None = No
     losers = [r["id"] for r in h["rows"] if r["verdict"] == "PERDEDOR"]
     if losers:
         steps.append(f"Descarta los ganchos {', '.join(losers[:10])} (peores con significancia)")
-    if b["top"] and body_won:
+    if b["top"] and body_won and not challenge:
         steps.append(f"Fase 3: desarrollo {b['top'][0]} con los mejores ganchos y todos los CTAs "
                      f"(--phase 3 --hooks {','.join(h['top'][:2])} --bodies {b['top'][0]})")
     if c["top"] and any(r["verdict"] == "GANADOR" for r in c["rows"]):
@@ -703,12 +706,12 @@ def _next_steps(dims: dict[str, Any], control: dict | None, vc: dict | None = No
         steps.append(f"PROPUESTA (requiere aprobación): {vc['new_control']} BATE AL CONTROL {vc['control']} "
                      f"(CPA {best['cpa']} frente a {vc['control_cpa']}). Pasa a ser el nuevo control y genera "
                      f"retadores contra él: metaads modular challengers matriz.json --control {vc['new_control']}")
-    elif vc and vc.get("found"):
-        pend = sum(1 for r in vc["rows"] if r["verdict"] in ("No concluyente", "Datos insuficientes"))
+    if challenge:
         worse = [r["code"] for r in vc["rows"] if r["verdict"] == "PEOR QUE EL CONTROL"]
         if worse:
             steps.append(f"Pausa los retadores peores que el control: {', '.join(worse[:8])}")
-        if pend:
+        pend = sum(1 for r in vc["rows"] if r["verdict"] in ("No concluyente", "Datos insuficientes"))
+        if pend and not vc.get("new_control"):
             steps.append(f"El control {vc['control']} sigue invicto; {pend} retador(es) aún sin veredicto: deja correr "
                          "hasta el tope de gasto")
     if control and not vc:

@@ -56,7 +56,9 @@ def render_modular(md: dict[str, Any] | None, cur: str) -> str:
         return ""
     steps = "".join(f"<li>{_e(s)}</li>" for s in md["next_steps"])
     ctrl = md.get("control")
-    ctrl_html = (f'<p class="note">Control actual: <b>{_e(ctrl["name"])}</b> · CPA {fmt(ctrl["cpa"], "money", cur)} · '
+    in_test = bool((md.get("versus_control") or {}).get("found"))
+    label = "Mejor anuncio del periodo (con ≥ 10 conversiones)" if in_test else "Control actual"
+    ctrl_html = (f'<p class="note">{label}: <b>{_e(ctrl["name"])}</b> · CPA {fmt(ctrl["cpa"], "money", cur)} · '
                  f'{fmt(ctrl["conversions"], "int")} conversiones</p>' if ctrl else "")
     head = (f'<div class="panel wide"><h3>Siguiente paso</h3><p class="sub">{md["ads"]} anuncios con código de piezas · '
             f'significancia {md["level"] * 100:.0f} % con corrección {_e(md["correction"])}. Crear fases = EN PAUSA; '

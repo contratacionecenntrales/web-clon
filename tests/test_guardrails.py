@@ -207,6 +207,7 @@ class ChallengerTests(unittest.TestCase):
         rep = M.module_report(challenge_items(better="H05_M2_C1_V1"))
         self.assertEqual(rep["versus_control"]["control"], "H03_M2_C1_V1")
         self.assertTrue(any(s.startswith("PROPUESTA (requiere aprobación): H05_M2_C1_V1") for s in rep["next_steps"]))
+        self.assertFalse(any(s.startswith(("Fase 2", "Fase 3")) for s in rep["next_steps"]))   # ya no aplica
         rep = M.module_report(challenge_items(worse="H04_M2_C1_V1"))
         self.assertTrue(any("Pausa los retadores" in s and "H04_M2_C1_V1" in s for s in rep["next_steps"]))
 
